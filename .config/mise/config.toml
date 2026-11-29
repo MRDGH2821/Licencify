@@ -61,7 +61,7 @@ run = ["bun install", { task = "ai-setup" }]
 "aqua:owenlamont/ryl" = "0.30.0"
 betterleaks = "1.10.1"
 bun = "1.4.5"
-"cargo:cargo-audit" = "0.22.2"
+"cargo:cargo-audit" = "0.23.0"
 "cargo:cargo-bump" = "1.1.0"
 cocogitto = "7.0.0"
 cspell = "10.5.2"
@@ -72,14 +72,13 @@ git-cliff = "2.14.2"
 "github:infragate/capa" = "2.4.0"
 hk = { version = "2.14.0", workflow = "release.yml" }
 ls-lint = "2.3.2"
-mr-boxington = { version = "1.28.0", workflow = "release.yml@refs/heads/main" }
-oxfmt = "0.78.0"
+mr-boxington = { version = "1.31.0", workflow = "release.yml@refs/heads/main" }
 pkl = "0.33.1"
 "pypi:lorenzwalthert/gitignore-tidy" = "latest"
 "pypi:toml-sort" = "0.26.0"
 python = "latest"
 rumdl = "0.3.8"
-rust = { mr_boxington = true, version = "1.99.1" }
+rust = { mr_boxington = true, version = "1.100.1" }
 tombi = "1.11.3"
 typos = "1.52.2"
 uv = "0.13.10"
