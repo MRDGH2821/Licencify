@@ -52,7 +52,7 @@ jobs:
       # `x86_64-pc-windows-gnullvm` requires the LLVM/MinGW clang driver (`x86_64-w64-mingw32-clang`) on PATH.
       - if: matrix.os == 'windows-latest' && matrix.target == 'x86_64-pc-windows-gnullvm'
         name: Install LLVM/MinGW (gnullvm linker)
-        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
           install: mingw-w64-x86_64-clang mingw-w64-x86_64-llvm
           msystem: MINGW64
@@ -301,7 +301,7 @@ jobs:
           PY
         shell: bash
       - id: packslip
-        uses: jdx/packslip@44e50e5f64551234b4a382d991bd7f7f7d021d06 # v1.11.3
+        uses: jdx/packslip@9d5b1c469ba90d26b6dbd0a0162e84a95da524d5 # v1.11.5
         with:
           artifacts: packslip-binaries/licencify-*
           manifest: packslip-release.toml
