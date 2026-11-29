@@ -1,67 +1,19 @@
-amends "package://github.com/jdx/hk/releases/download/v2.12.0/hk@2.12.0#/Config.pkl"
+amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
 
-import "package://github.com/jdx/hk/releases/download/v2.12.0/hk@2.12.0#/Builtins.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Builtins.pkl"
+// Keep this version pinned to the latest copier-mr-mise release; the zip is
+// attached to each `v*` release by .github/workflows/pkl-package.yml.
+import
+  "package://github.com/MRDGH2821/copier-mr-mise/releases/download/v0.30.0/mr-hk-hooks@0.30.0#/MrHkHooks.pkl"
 
 local sorters = new Group {
   steps {
-    ["cspell-sort"] {
-      glob =
-        List(
-          "**/.cSpell*",
-          "**/.cspell*",
-          "**/cSpell*",
-          "**/cspell*",
-          ".cSpell*",
-          ".cspell*",
-          "cSpell*",
-          "cspell*",
-        )
-      fix =
-        """
-        failed=0
-        for f in {{ files }}; do
-        yq -i '.words|= sort_by(downcase)|.ignorePaths|=sort_by(downcase)' "$f" || failed=1
-        done
-        exit $failed
-        """
-    }
-    ["jscpd-sort"] {
-      glob = List("**/.jscpd*", "**/jscpd*", ".jscpd*", "jscpd*")
-      fix =
-        """
-        failed=0
-        for f in {{ files }}; do
-        yq -i '.ignore|= sort_by(downcase)|.reporters|=sort_by(downcase)' "$f" || failed=1
-        done
-        exit $failed
-        """
-    }
-    ["keep-sorted"] {
-      check = "keep-sorted --mode lint {{files}}"
-      fix = "keep-sorted --mode fix {{files}}"
-    }
-    ["toml-sort"] {
-      check = "toml-sort --check --sort-table-keys --sort-inline-tables {{files}}"
-      exclude = List("**/tombi.toml", "Cargo.toml", ".typos.toml")
-      fix = "toml-sort --in-place --sort-table-keys --sort-inline-tables {{files}}"
-      types = List("toml")
-    }
-    ["key-sort"] {
-      fix =
-        """
-        failed=0
-        for f in {{ files }}; do
-        yq -iP 'sort_keys(..)' "$f" || failed=1
-        done
-        exit $failed
-        """
-      types = List("json")
-    }
-    ["gitignore-tidy"] {
-      check = "gitignore-tidy {{files}}"
-      fix = "gitignore-tidy {{files}}"
-      glob = List("**/.*ignore", ".*ignore")
-    }
+    ["cspell-sort"] = MrHkHooks.cspell_sort
+    ["jscpd-sort"] = MrHkHooks.jscpd_sort
+    ["keep-sorted"] = Builtins.keep_sorted
+    ["toml-sort"] = MrHkHooks.toml_sort
+    ["key-sort"] = MrHkHooks.key_sort
+    ["gitignore-tidy"] = MrHkHooks.gitignore_tidy
   }
 }
 
@@ -85,11 +37,7 @@ local misc_linters = new Group {
   steps {
     ["check_merge_conflict"] = Builtins.check_merge_conflict
     ["check_shebang_scripts_are_executable"] = Builtins.check_shebang_scripts_are_executable
-    ["check-placeholders"] {
-      check =
-        "if grep -EIn '(<placeholder>|CHANGEME|FILL_ME_IN|NOCOMMIT)' {{files}}; then false; else test $? -eq 1; fi"
-      exclude = List("template/**", ".config/hk.pkl", ".config/cspell.json")
-    }
+    ["check-placeholders"] = MrHkHooks.check_placeholders
     ["ls_lint"] = Builtins.ls_lint
   }
 }
@@ -101,11 +49,7 @@ local text_linters = new Group {
     ["rumdl_format"] = Builtins.rumdl_format
     ["ryl"] = Builtins.ryl
     ["ryl_markdown"] = Builtins.ryl_markdown
-    ["sort-markdown-tables"] {
-      check = "smt --check {{files}}"
-      fix = "smt --in-place {{files}}"
-      types = List("markdown")
-    }
+    ["sort-markdown-tables"] = MrHkHooks.sort_markdown_tables
   }
 }
 
@@ -120,12 +64,11 @@ local style_linters = new Group {
 
 local spell_linters = new Group {
   steps {
-    ["cspell"] {
-      check = "cspell --no-must-find-files --no-progress --no-summary --gitignore --files {{files}}"
-    }
+    ["cspell"] = Builtins.cspell
     ["typos"] = Builtins.typos
   }
 }
+
 exclude =
   List(
     // keep-sorted start
@@ -143,7 +86,6 @@ exclude =
   )
 
 steps = new Mapping<String, Step | Group> {
-  ["no_commit_to_branch"] = Builtins.no_commit_to_branch
   ["sorters"] = sorters
   ["config"] = config_linters
   ["style"] = style_linters
@@ -151,18 +93,25 @@ steps = new Mapping<String, Step | Group> {
   ["misc"] = misc_linters
   ["secrets"] = secret_linters
   ["spell"] = spell_linters
-  ["oxfmt"] = (Builtins.oxfmt) { depends = "keep-sorted"; exclusive = true }
+  ["bun_fmt"] = Builtins.bun_fmt
 }
 
 hooks {
+  ["pre-commit"] {
+    steps {
+      ["no_commit_to_branch"] = Builtins.no_commit_to_branch
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["no_commit_to_branch"] = Builtins.no_commit_to_branch
+    }
+  }
   ["commit-msg"] {
     steps {
       ["check_conventional_commit"] = Builtins.check_conventional_commit
       ["cocogitto_commit_msg"] = Builtins.cocogitto_commit_msg
-      ["cspell"] {
-        check =
-          "cspell --no-must-find-files --no-progress --no-summary --gitignore --files {{commit_msg_file}}"
-      }
+      ["cspell"] = Builtins.cspell_commit_message
       ["typos"] = Builtins.typos
     }
   }

@@ -633,7 +633,7 @@ These items were not adopted. The product spec leaves them out of the current ta
    spirit of `git config --show-origin`.
 7. Add a script output switch already spelled in these manuals: `--json`
    on `config list`, `list`, `scan`, and bare `cache` (`npm config list
-   --json`, `reuse lint --json`, kubectl `-o json`). Add `--quiet` for
+--json`, `reuse lint --json`, kubectl `-o json`). Add `--quiet` for
    non-essential stderr (`git apply --quiet`, cargo `-q`, `hugo --quiet`,
    `reuse lint --quiet`). `--quiet` does not skip the replace prompt.
    `--yes` does.

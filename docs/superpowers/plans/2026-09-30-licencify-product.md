@@ -56,7 +56,7 @@ slice. Extend `ResolvedTemplate` with actual output format and source; all filen
 - [ ] **Step 4: Implement source and format resolution.** Validate SPDX ID before inserting it in a path or URL. For text/HTML/Markdown, try project custom `<id>.tera`/`<id>.html.tera`, global equivalent, cached detail, fetched detail, then bundled template. Proprietary goes project/global/bundled
       only; never touch the SPDX network/cache. Preserve `licenseTextHtml` versus `licenseText` and convert rendered HTML to Markdown without losing visible words; if no HTML source, warn and choose text plus actual `txt` extension. Render Tera/SPDX placeholders exactly once.
 - [ ] **Step 5: Wire formats and audit.** Add `md` to clap `LicenseFormat`, propagate resolved actual extension through `add`/`update`, and add `[tasks.audit]` running `cargo audit` to `mise.toml` (and the managed tool only if absent). Exercise `licencify cache info`, offline `add MIT --format
-  html`, `add MIT --format md` in a throwaway project; run focused tests and `mise run audit`, then commit with docs/help changes.
+html`, `add MIT --format md` in a throwaway project; run focused tests and `mise run audit`, then commit with docs/help changes.
 
 ### Task 3: Safe Add/Update, Extra Files, and Proprietary Manifests
 
