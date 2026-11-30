@@ -9,12 +9,12 @@ Decisions live here. Each file says what was chosen and why. The open task list 
 | [0003](0003-apache-detection-needs-both-phrases.md)        | Apache detection needs an Apache phrase and a version phrase.          |
 | [0004](0004-cargo-audit-in-ci.md)                          | `cargo audit` runs before release.                                     |
 | [0005](0005-command-tests-cover-the-cli.md)                | Command tests cover the CLI.                                           |
-| [0006](0006-readme-documents-the-cli.md)                   | The README documents install and the commands.                         |
+| [0006](0006-readme-documents-the-cli.md)                   | README command documentation; superseded by ADR 0020.                  |
 | [0007](0007-spdx-replaces-the-github-licence-api.md)       | SPDX replaces the GitHub licence API.                                  |
 | [0008](0008-bundled-templates-are-the-offline-fallback.md) | Bundled templates are the offline fallback.                            |
 | [0009](0009-project-config-uses-the-prj-directory.md)      | Project config uses the PRJ directory.                                 |
 | [0010](0010-licence-text-follows-spdx-wording.md)          | Licence text follows SPDX wording.                                     |
-| [0011](0011-readme-updates-are-opt-in.md)                  | README updates are opt-in.                                             |
+| [0011](0011-readme-updates-are-opt-in.md)                  | README updates are opt-in; superseded by ADR 0021.                     |
 | [0012](0012-three-audit-findings-were-rejected.md)         | Three audit findings were rejected.                                    |
 | [0013](0013-config-get-list-set.md)                        | `init` is a root command. `config` is `get`, `list`, and `set`.        |
 | [0014](0014-cache-update-and-fetch.md)                     | `cache update` refreshes the index. `cache fetch` downloads bodies.    |
@@ -22,5 +22,8 @@ Decisions live here. Each file says what was chosen and why. The open task list 
 | [0016](0016-project-licences-are-applied.md)               | `apply` creates or replaces the project's licence. `--root` is shared. |
 | [0017](0017-primary-file-basename.md)                      | `basename` is `licence`, `license`, or `copying`.                      |
 | [0018](0018-author-and-email-come-from-git.md)             | A missing author or email comes from Git, and the user is told.        |
+| [0019](0019-standalone-reuse-workflow.md)                  | REUSE 3.3 is the default target for the standalone CLI.                |
+| [0020](0020-keep-the-readme-small.md)                      | Keep the README small and put documentation in `docs/src`.             |
+| [0021](0021-readme-updates-require-an-explicit-request.md) | README edits require an explicit request.                              |
 
 0001 records the proprietary plan. 0007 records the first CLI design and the SPDX analysis. 0008 records the remaining-features plan.

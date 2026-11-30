@@ -4,6 +4,9 @@ A command-line tool that selects a licence or a proprietary notice for a project
 
 ## Language
 
+**Covered file**:
+A project file that requires copyright and licence information under the REUSE specification.
+
 **Custom template**:
 A licence wording file stored on the machine, in the user config directory or the project config directory.
 _Avoid_: remote registry, GitHub licence API
