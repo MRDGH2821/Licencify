@@ -93,31 +93,29 @@ pub fn cmd_apply(
         false,
     )?;
 
-    if !no_file {
-        if let Some(existing) = &plan.previous {
-            if !yes {
-                if !std::io::stdin().is_terminal() {
-                    anyhow::bail!(
-                        "Refusing to replace existing primary licence file {}: run interactively or pass --yes",
-                        existing.display()
-                    );
-                }
-                let prompt = format!(
-                    "About to replace the primary licence with {} ({}). Continue? [y/N] ",
-                    info.name, info.id
-                );
-                print!("{prompt}");
-                std::io::stdout().flush()?;
-                let mut input = String::new();
-                std::io::stdin().read_line(&mut input)?;
-                let answer = input.trim();
-                let confirmed =
-                    answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes");
-                if !confirmed {
-                    println!("Aborted.");
-                    return Ok(());
-                }
-            }
+    if !no_file
+        && let Some(existing) = &plan.previous
+        && !yes
+    {
+        if !std::io::stdin().is_terminal() {
+            anyhow::bail!(
+                "Refusing to replace existing primary licence file {}: run interactively or pass --yes",
+                existing.display()
+            );
+        }
+        let prompt = format!(
+            "About to replace the primary licence with {} ({}). Continue? [y/N] ",
+            info.name, info.id
+        );
+        print!("{prompt}");
+        std::io::stdout().flush()?;
+        let mut input = String::new();
+        std::io::stdin().read_line(&mut input)?;
+        let answer = input.trim();
+        let confirmed = answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes");
+        if !confirmed {
+            println!("Aborted.");
+            return Ok(());
         }
     }
 
@@ -149,28 +147,27 @@ pub fn cmd_apply(
             )));
         }
 
-        if let Some(existing) = &plan.previous {
-            if existing != &plan.path {
-                if let Err(error) = fs.remove_file(existing) {
-                    return Err(anyhow::Error::from(error).context(format!(
-                        "Replacement is at {} and the previous primary {} was left in place",
-                        plan.path.display(),
-                        existing.display()
-                    )));
-                }
-            }
+        if let Some(existing) = &plan.previous
+            && existing != &plan.path
+            && let Err(error) = fs.remove_file(existing)
+        {
+            return Err(anyhow::Error::from(error).context(format!(
+                "Replacement is at {} and the previous primary {} was left in place",
+                plan.path.display(),
+                existing.display()
+            )));
         }
 
-        if let Some(source) = &plan.promotion_source {
-            if source != &plan.path && fs.exists(source) {
-                if let Err(error) = fs.remove_file(source) {
-                    return Err(anyhow::Error::from(error).context(format!(
-                        "Promoted primary is at {} and additional file {} was left in place",
-                        plan.path.display(),
-                        source.display()
-                    )));
-                }
-            }
+        if let Some(source) = &plan.promotion_source
+            && source != &plan.path
+            && fs.exists(source)
+            && let Err(error) = fs.remove_file(source)
+        {
+            return Err(anyhow::Error::from(error).context(format!(
+                "Promoted primary is at {} and additional file {} was left in place",
+                plan.path.display(),
+                source.display()
+            )));
         }
 
         super::generate::write_missing_extras(&extras.missing)?;
@@ -181,10 +178,8 @@ pub fn cmd_apply(
 
     let additional_to_save = if selected.len() > 1 {
         Some(additional.as_slice())
-    } else if let Some(ref after) = plan.additional_after {
-        Some(after.as_slice())
     } else {
-        None
+        plan.additional_after.as_deref()
     };
     if !selected.is_empty() || plan.additional_after.is_some() {
         crate::config::Config::save_applied_selection(

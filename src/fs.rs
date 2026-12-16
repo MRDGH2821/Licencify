@@ -178,12 +178,12 @@ impl Fs for MemFs {
             let files = self.files.read().unwrap();
             for k in files.keys() {
                 let key_str = k.to_string_lossy();
-                if key_str.starts_with(&prefix) {
-                    if let Some(name) = direct_child_name(&key_str, &prefix) {
-                        let mut child = path.to_path_buf();
-                        child.push(name);
-                        entries.push(child);
-                    }
+                if key_str.starts_with(&prefix)
+                    && let Some(name) = direct_child_name(&key_str, &prefix)
+                {
+                    let mut child = path.to_path_buf();
+                    child.push(name);
+                    entries.push(child);
                 }
             }
         }
@@ -196,12 +196,12 @@ impl Fs for MemFs {
                     continue;
                 }
                 let key_str = k.to_string_lossy();
-                if key_str.starts_with(&prefix) {
-                    if let Some(name) = direct_child_name(&key_str, &prefix) {
-                        let mut child = path.to_path_buf();
-                        child.push(name);
-                        entries.push(child);
-                    }
+                if key_str.starts_with(&prefix)
+                    && let Some(name) = direct_child_name(&key_str, &prefix)
+                {
+                    let mut child = path.to_path_buf();
+                    child.push(name);
+                    entries.push(child);
                 }
             }
         }
@@ -301,6 +301,12 @@ impl FsGuard {
         // The guard ensures cleanup on drop.
         let _lock = GLOBAL_FS_TEST_LOCK.lock().unwrap();
         FsGuard { _lock }
+    }
+}
+
+impl Default for FsGuard {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

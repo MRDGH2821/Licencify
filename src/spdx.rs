@@ -48,10 +48,10 @@ impl SpdxIndex {
         let fs = crate::fs::global_fs();
         if let Some(dir) = cache_dir {
             let index_path = dir.join("licenses.json");
-            if let Some(content) = fs.read_to_string(&index_path) {
-                if let Ok(index) = serde_json::from_str::<SpdxIndex>(&content) {
-                    return Ok(index);
-                }
+            if let Some(content) = fs.read_to_string(&index_path)
+                && let Ok(index) = serde_json::from_str::<SpdxIndex>(&content)
+            {
+                return Ok(index);
             }
         }
         let index: SpdxIndex = serde_json::from_str(SPDX_INDEX)?;
