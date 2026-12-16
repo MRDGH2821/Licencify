@@ -3,20 +3,27 @@
 ### Setup: skills and MCP
 
 Prefer an existing `mise run <task>` over an ad-hoc command. Inspect
-`.config/mise/config.toml` and command `--help` output before assuming a
-task or option exists.
+`.config/mise/config.toml` and `.config/mise/conf.d/` and command `--help`
+output before assuming a task or option exists.
 
 Consult tool documentation and existing config examples before asking the user
 about configuration.
 
-If `capabilities.yaml` exists and project skills or MCP tools are missing or
-stale:
+If `.config/capa/config.yaml` exists and project skills or MCP tools are missing
+or stale:
 
 1. From the repository root, run `mise run ai-setup` (or `capa install --yes`).
 2. Reload the agent session so installed skills and MCP servers are picked up.
 
-If the project omits `capabilities.yaml`, use the available tools and
+If the project omits `.config/capa/config.yaml`, use the available tools and
 instructions.
+
+### Docs site (Zensical)
+
+When `.config/mise/conf.d/zensical-docs.toml` is present (`use_docs` in Copier),
+preview with `mise run docs` and build with
+`mise exec pypi:zensical -- zensical build --clean --strict`. Docs source lives
+under `docs/src/`; other trees under `docs/` are not part of the site.
 
 ### mise & hk
 
