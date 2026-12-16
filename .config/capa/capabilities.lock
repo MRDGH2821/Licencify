@@ -1,6 +1,6 @@
 version: 1
 generator: capa@3.0.2
-generatedAt: '2026-12-16T20:47:24.606Z'
+generatedAt: '2026-12-16T21:52:07.271Z'
 skills:
   - id: atomic-commits
     source: github
@@ -26,6 +26,14 @@ skills:
     requestedRef: null
     resolvedRef: 86098e8e59818d3ffc92feddd0b4a0144833f8f6
     resolvedVersion: v3.0.2
+  - id: cli-for-agents
+    source: github
+    repo: pproenca/dot-skills
+    skillName: skills/.experimental/cli-for-agents
+    requestedVersion: null
+    requestedRef: null
+    resolvedRef: cf93c57cac89d6fc3e4194686000411567f5caf3
+    resolvedVersion: null
   - id: docs-guard
     source: github
     repo: amelnagdy/guard-skills
@@ -57,6 +65,14 @@ skills:
     requestedVersion: null
     requestedRef: null
     resolvedRef: 09282f29d6d8c7d54a4b503fb9aa02b606f49cf4
+    resolvedVersion: null
+  - id: unix-cli
+    source: github
+    repo: pproenca/dot-skills
+    skillName: skills/.experimental/unix-cli
+    requestedVersion: null
+    requestedRef: null
+    resolvedRef: cf93c57cac89d6fc3e4194686000411567f5caf3
     resolvedVersion: null
 plugins:
   - id: caveman
