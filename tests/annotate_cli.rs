@@ -748,3 +748,127 @@ fn bad() {}
         keep
     );
 }
+
+#[test]
+fn annotate_converts_dep5_when_it_writes_reuse_toml() {
+    let project = Project::git();
+    write(&project.root, "src/foo.rs", "fn foo() {}\n");
+    write(&project.root, "src/old.rs", "fn old() {}\n");
+    write(&project.root, "LICENSES/Apache-2.0.txt", "Apache-2.0\n");
+    let dep5 = "\
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+
+Files: src/old.rs
+Copyright: 2020 Old Holder
+License: Apache-2.0
+";
+    write(&project.root, ".reuse/dep5", dep5);
+    let preview = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--style",
+        "reuse-toml",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--dry-run",
+    ]);
+    assert_eq!(code(&preview), 0, "{}", text(&preview.stderr));
+    assert!(
+        text(&preview.stdout).contains(".reuse/dep5"),
+        "{}",
+        text(&preview.stdout)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join(".reuse/dep5")).unwrap(),
+        dep5
+    );
+    assert!(!project.root.join("REUSE.toml").exists());
+
+    let applied = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--style",
+        "reuse-toml",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&applied), 0, "{}", text(&applied.stderr));
+    assert!(!project.root.join(".reuse/dep5").exists());
+    let reuse = fs::read_to_string(project.root.join("REUSE.toml")).unwrap();
+    assert!(reuse.contains("src/old.rs"), "{reuse}");
+    assert!(reuse.contains("Apache-2.0"), "{reuse}");
+    assert!(reuse.contains("src/foo.rs"), "{reuse}");
+    assert!(reuse.contains("MIT"), "{reuse}");
+    let check = project.run(&["check"]);
+    assert_eq!(code(&check), 0, "{}", text(&check.stdout));
+
+    let header = Project::git();
+    write(&header.root, "src/foo.rs", "fn foo() {}\n");
+    write(&header.root, ".reuse/dep5", dep5);
+    let kept = header.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--style",
+        "header",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&kept), 0, "{}", text(&kept.stderr));
+    assert_eq!(
+        fs::read_to_string(header.root.join(".reuse/dep5")).unwrap(),
+        dep5
+    );
+    assert!(!header.root.join("REUSE.toml").exists());
+
+    let unsafe_project = Project::git();
+    write(&unsafe_project.root, "src/foo.rs", "fn foo() {}\n");
+    let unsafe_dep5 = "\
+Files: src/foo.rs
+Copyright: 2020 Old Holder
+License: MIT
+Comment: keep this
+";
+    write(&unsafe_project.root, ".reuse/dep5", unsafe_dep5);
+    let blocked = unsafe_project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--style",
+        "reuse-toml",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&blocked), 1, "{}", text(&blocked.stdout));
+    assert!(
+        text(&blocked.stderr).contains("cannot preserve"),
+        "{}",
+        text(&blocked.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(unsafe_project.root.join(".reuse/dep5")).unwrap(),
+        unsafe_dep5
+    );
+    assert!(!unsafe_project.root.join("REUSE.toml").exists());
+    assert_eq!(
+        fs::read_to_string(unsafe_project.root.join("src/foo.rs")).unwrap(),
+        "fn foo() {}\n"
+    );
+}
