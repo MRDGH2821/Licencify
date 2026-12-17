@@ -77,7 +77,6 @@ pub fn main() -> anyhow::Result<()> {
         yes,
         no_input: cli.no_input || runtime::no_input_from_env(),
         json: cli.json,
-        config_target: None,
     });
 
     match cli.command {

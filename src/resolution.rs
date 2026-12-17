@@ -71,7 +71,6 @@ pub fn resolve_template(
     format: &LicenseFormat,
 ) -> anyhow::Result<ResolvedTemplate> {
     validate_template_id(spdx_id)?;
-    reject_proprietary_extras(spdx_id, config)?;
     let proprietary = is_proprietary_id(spdx_id);
     let template_id = if proprietary {
         "LicenseRef-Proprietary"
@@ -174,21 +173,6 @@ fn resolved(text: String, source: String, format: &LicenseFormat) -> ResolvedTem
         source,
         format: format.clone(),
     }
-}
-
-fn reject_proprietary_extras(spdx_id: &str, config: Option<&Config>) -> anyhow::Result<()> {
-    let Some(config) = config else {
-        return Ok(());
-    };
-    let extras = config.default.additional_licences.as_deref().unwrap_or(&[]);
-    let requested_proprietary = is_proprietary_id(spdx_id);
-    let extra_proprietary = extras.iter().any(|id| is_proprietary_id(id));
-    if extra_proprietary || (requested_proprietary && !extras.is_empty()) {
-        anyhow::bail!(
-            "Invalid effective configuration: proprietary cannot be combined with open-source additional licences"
-        );
-    }
-    Ok(())
 }
 
 fn validate_template_id(spdx_id: &str) -> anyhow::Result<()> {
@@ -527,22 +511,5 @@ mod tests {
         assert!(bundled.text.contains("All Rights Reserved"));
         assert!(!bundled.text.contains("cached notice"));
         assert_eq!(bundled.source, "built-in");
-    }
-
-    #[test]
-    fn proprietary_cannot_combine_with_open_source_extras() {
-        let mut config = Config::default();
-        config.default.additional_licences = Some(vec!["Apache-2.0".into()]);
-        let error = resolve_template("proprietary", Some(&config), None, &LicenseFormat::Txt)
-            .err()
-            .expect("proprietary extras rejected");
-        assert!(error.to_string().contains("proprietary"), "{error}");
-
-        config.default.license = Some("MIT".into());
-        config.default.additional_licences = Some(vec!["proprietary".into()]);
-        let error = resolve_template("MIT", Some(&config), None, &LicenseFormat::Txt)
-            .err()
-            .expect("proprietary extra rejected");
-        assert!(error.to_string().contains("proprietary"), "{error}");
     }
 }

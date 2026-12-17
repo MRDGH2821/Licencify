@@ -17,7 +17,7 @@ pub fn cmd_init(
     let config_path = Config::project_path()?;
     ensure_shared_config(&*fs, &config_path, dry_run)?;
 
-    let config = Config::load_effective(None)?;
+    let config = Config::load_effective()?;
     let selection = licence_selection(&config, &*fs, &config_path);
     warn_conflicts(&*fs, &selection, &paths);
     if selection.ids.is_empty() {
@@ -87,11 +87,6 @@ fn licence_selection(config: &Config, fs: &dyn crate::fs::Fs, config_path: &Path
     };
     if let Some(licence) = config.default.license.as_deref() {
         selection.push_expression(licence);
-    }
-    if let Some(extras) = config.default.additional_licences.as_deref() {
-        for extra in extras {
-            selection.push_id(extra);
-        }
     }
     if let Some(text) = fs.read_to_string(config_path)
         && let Ok(value) = toml::from_str::<toml::Value>(&text)
@@ -336,7 +331,7 @@ pub(crate) struct ProjectLicences {
 }
 
 pub(crate) fn project_licences() -> Result<ProjectLicences> {
-    let config = Config::load_effective(None)?;
+    let config = Config::load_effective()?;
     let path = Config::project_path()?;
     let selection = licence_selection(&config, &*global_fs(), &path);
     let single = selection.single();
