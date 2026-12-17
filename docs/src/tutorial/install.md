@@ -2,7 +2,15 @@
 
 Licencify is one binary, and the file name is `licencify` on every platform. You can compile it from the Git repository, or you can install that same program with Cargo. After either method, run `licencify --version` and make sure that the command prints a version line.
 
-A build that is not marked as a release writes the schema URL for the `main` branch into new configuration files. A release build writes the schema URL for its `vX.Y.Z` tag, and the compile fails when that tag does not match the package version. Read [Confirm a release](verify-release.md) before you run a binary that you downloaded from a GitHub release.
+A build that is not marked as a release writes the schema URL for the `main` branch into new configuration files. A release build writes the schema URL for its `vX.Y.Z` tag, and the compile fails when that tag does not match the package version.
+
+## Install with mise
+
+If you use [mise](https://mise.jdx.dev/), install the `licencify` tool directly with the `packslip` backend:
+
+```bash
+mise use packslip:MRDGH2821/Licencify
+```
 
 ## Build from the repository
 
