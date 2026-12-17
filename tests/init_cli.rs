@@ -485,6 +485,32 @@ fn init_no_input_refuses_to_move_a_root_notice() {
 }
 
 #[test]
+fn init_without_yes_does_not_move_a_root_notice_when_stdin_is_not_a_terminal() {
+    let project = Project::new();
+    project.write(
+        ".config/licencify/config.toml",
+        &format!(
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT AND Apache-2.0\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
+        ),
+    );
+    project.write(
+        "LICENCE",
+        "Permission is hereby granted, free of charge\nROOT-NOTICE-MARKER\n",
+    );
+
+    let output = project.run(&["init"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", text(&output.stderr));
+    assert!(
+        text(&output.stderr).contains("--yes"),
+        "{}",
+        text(&output.stderr)
+    );
+    assert!(project.root.join("LICENCE").exists());
+    assert!(!project.root.join("LICENSES/MIT.txt").exists());
+}
+
+#[test]
 fn init_dry_run_previews_a_root_move_without_writing() {
     let project = Project::new();
     project.write(
