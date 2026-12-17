@@ -211,12 +211,8 @@ fn cmd_add(
         if requested.eq_ignore_ascii_case("UNLICENSED") {
             anyhow::bail!("Unknown license ID: 'UNLICENSED'");
         }
-        let normalized = if requested.eq_ignore_ascii_case("proprietary") {
-            "LicenseRef-Proprietary".to_string()
-        } else {
-            requested.clone()
-        };
         let info = provider.info(requested)?;
+        let normalized = resolution::canonical_licence_id(requested, &info.id);
         let ctx = resolution::resolve_context(
             &normalized,
             Some(author.clone()),

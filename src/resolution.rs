@@ -1,31 +1,27 @@
 use crate::{
-    author, cli::LicenseFormat, config::Config, licence_name::LicenceName, licences,
-    process::RealRunner, provider::LicenseProvider, template,
+    author, cli::LicenseFormat, config::Config, licences, process::RealRunner,
+    provider::LicenseProvider, template,
 };
 use anyhow::Context;
 
 pub struct ResolvedTemplate {
     pub text: String,
+    /// Where the template text came from. Tests use this to tell bundled, cached, and custom templates apart.
+    #[allow(dead_code)]
     pub source: String,
     pub format: LicenseFormat,
 }
 
-/// Full resolved context for adding or updating a licence file.
+/// Full resolved context for rendering a licence file.
 pub struct ResolvedContext {
     pub author: String,
     pub year: String,
     pub company: Option<String>,
     pub email: Option<String>,
-    pub licence_name: LicenceName,
     pub resolved: ResolvedTemplate,
 }
 
-/// Resolve licence name from config (if configured) or locale detection.
-pub fn resolve_licence_name(config: Option<&Config>) -> LicenceName {
-    LicenceName::resolve(config.and_then(|c| c.basename_setting()))
-}
-
-/// Resolve all context needed for add/update: author, year, company, email, licence name, template.
+/// Resolve all context needed to render a licence file.
 /// Avoids redundant `LicenseProvider::load()` by reusing the provider for both
 /// `info()` and `resolve_template()`.
 pub fn resolve_context(
@@ -42,7 +38,6 @@ pub fn resolve_context(
     let year = resolve_year(cli_year, config);
     let company = cli_company.or_else(|| config.and_then(|c| c.default.company.clone()));
     let email = author::resolve_email(cli_email, config);
-    let licence_name = resolve_licence_name(config);
     let resolved = resolve_template(spdx_id, config, Some(provider), format)?;
 
     Ok(ResolvedContext {
@@ -50,7 +45,6 @@ pub fn resolve_context(
         year,
         company,
         email,
-        licence_name,
         resolved,
     })
 }

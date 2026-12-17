@@ -1,9 +1,11 @@
-use crate::{cli::ConfigAction, config::Config, fs::global_fs};
+use crate::cli::ConfigAction;
 use anyhow::{Context, Result};
 
 pub fn cmd_config(action: ConfigAction) -> Result<()> {
     match action {
-        ConfigAction::Init => cmd_config_init(),
+        ConfigAction::Init { .. } => Err(crate::runtime::usage(
+            "`config init` was removed. Use `init`.",
+        )),
         ConfigAction::Get { key, path } => cmd_config_get(&key, path.as_deref()),
         ConfigAction::List { path } => cmd_config_list(path.as_deref()),
         ConfigAction::Set {
@@ -16,18 +18,6 @@ pub fn cmd_config(action: ConfigAction) -> Result<()> {
             crate::nested_config::migrate(dry_run, yes, crate::config::invocation().json)
         }
     }
-}
-
-fn cmd_config_init() -> Result<()> {
-    let fs = global_fs();
-    let path = Config::project_path()?;
-    if fs.exists(&path) {
-        println!("Project config already exists: {}", path.display());
-        return Ok(());
-    }
-    Config::default().save_to_path(&path)?;
-    println!("Created project config: {}", path.display());
-    Ok(())
 }
 
 fn cmd_config_get(key: &str, path: Option<&str>) -> Result<()> {
@@ -61,18 +51,11 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
-    fn cmd_config_init_creates_project_config() {
-        let _guard = FsGuard::new();
-        // Need Cargo.toml so config init can detect the project root
-        let fs = Arc::new(MemFs::new()) as Arc<dyn crate::fs::Fs>;
-        crate::fs::set_global_fs(fs.clone());
-        fs.write(
-            std::path::Path::new("Cargo.toml"),
-            "[package]\nname = \"test\"\n",
-        )
-        .unwrap();
-        let result = cmd_config(ConfigAction::Init);
-        assert!(result.is_ok());
+    fn cmd_config_init_is_removed() {
+        let error = cmd_config(ConfigAction::Init { _args: Vec::new() }).unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("init"), "{message}");
+        assert_eq!(crate::runtime::exit_code(&error), 2);
     }
 
     #[test]

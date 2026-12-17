@@ -1258,29 +1258,6 @@ impl Config {
         resolve_layers(&global, &shared, &local, relative)
     }
 
-    pub(crate) fn load_stacked() -> Result<(PathBuf, Config, Config, Config)> {
-        let root = Self::project_root()?;
-        let cwd = std::env::current_dir().context("Could not determine current directory")?;
-        for warning in child_config_warnings(&root, &cwd, &Self::project_path()?) {
-            emit_diagnostic(&warning);
-        }
-        let global = Self::read_config(&Self::global_path()?, true)?.unwrap_or_default();
-        let dir = Self::project_config_dir()?;
-        let shared = Self::read_config(&dir.join("config.toml"), false)?.unwrap_or_default();
-        let local = Self::read_config(&dir.join("config.local.toml"), false)?.unwrap_or_default();
-        Ok((root, global, shared, local))
-    }
-
-    pub(crate) fn effective_in(
-        global: &Config,
-        shared: &Config,
-        local: &Config,
-        relative: &str,
-    ) -> Result<Config> {
-        let relative = (!relative.is_empty()).then_some(relative);
-        Ok(resolve_layers(global, shared, local, relative)?.0)
-    }
-
     pub fn load_effective(subdir: Option<&str>) -> Result<Self> {
         let root = Self::project_root()?;
         let cwd = std::env::current_dir().context("Could not determine current directory")?;
@@ -1506,35 +1483,6 @@ impl Config {
             format,
             additional,
             false,
-        )
-    }
-
-    pub(crate) fn save_applied_selection(
-        license: &str,
-        author: &str,
-        format: &str,
-        additional: Option<&[String]>,
-        root: bool,
-    ) -> Result<bool> {
-        let project_root = Self::project_root()?;
-        let cwd = std::env::current_dir().context("Could not determine current directory")?;
-        let relative = relative_within_root(&project_root, &cwd)?;
-        let target = if root || relative.is_empty() {
-            ConfigWriteTarget::SharedDefaults
-        } else {
-            ConfigWriteTarget::ExactSubdir
-        };
-        write_saved_selection(
-            &Self::project_path()?,
-            &Self::local_path()?,
-            &project_root,
-            &relative,
-            target,
-            license,
-            author,
-            format,
-            additional,
-            true,
         )
     }
 

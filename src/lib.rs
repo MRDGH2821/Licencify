@@ -47,12 +47,23 @@ fn manifest_override(enable: bool, disable: bool) -> Option<bool> {
 }
 
 pub fn main() -> anyhow::Result<()> {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => {
+            if error.to_string().contains("'-Y'") {
+                eprintln!("`-Y` was removed. Use `-y` or `--yes`.");
+                std::process::exit(2);
+            }
+            error.exit();
+        }
+    };
+    if cli.config_target.is_some() {
+        return Err(runtime::usage(
+            "`--config-target` was removed. Use `config set` with `--local`, `--global`, or `--annotation`.",
+        ));
+    }
     let yes = match &cli.command {
-        Commands::Add { yes, .. }
-        | Commands::Update { yes, .. }
-        | Commands::Apply { yes, .. }
-        | Commands::Annotate { yes, .. }
+        Commands::Annotate { yes, .. }
         | Commands::Sync { yes, .. }
         | Commands::Init { yes, .. }
         | Commands::Readme {
@@ -66,37 +77,20 @@ pub fn main() -> anyhow::Result<()> {
         yes,
         no_input: cli.no_input || runtime::no_input_from_env(),
         json: cli.json,
-        config_target: cli.config_target.map(|target| match target {
-            cli::ConfigTargetChoice::Shared => config::ConfigWriteTarget::SharedDefaults,
-            cli::ConfigTargetChoice::Subdir => config::ConfigWriteTarget::ExactSubdir,
-        }),
+        config_target: None,
     });
 
     match cli.command {
-        Commands::Add {
-            spdx,
-            author,
-            company,
-            email,
-            year,
-            format,
-            yes,
-            permit_promotion,
-            update_readme,
-            no_file,
-            no_update_readme,
-        } => commands::cmd_add(
-            spdx.as_deref(),
-            author,
-            company,
-            email,
-            year,
-            format,
-            yes,
-            permit_promotion,
-            readme_override(update_readme, no_update_readme),
-            no_file,
-        ),
+        Commands::Add { .. } => removed("add", "init"),
+        Commands::Apply { .. } => removed("apply", "init"),
+        Commands::Update { .. } => removed("update", "annotate"),
+        Commands::Scan { .. } => removed("scan", "check"),
+        Commands::List { .. } => removed("list", "licence list"),
+        Commands::Search { .. } => removed("search", "licence search"),
+        Commands::Detect { .. } => removed("detect", "licence detect"),
+        Commands::Schema { .. } => Err(runtime::usage(
+            "`schema` was removed. The JSON Schema is `schema/config.json`; there is no schema command.",
+        )),
         Commands::Init {
             paths,
             update_manifest,
@@ -112,62 +106,7 @@ pub fn main() -> anyhow::Result<()> {
             dry_run,
             yes,
         ),
-        Commands::List {
-            osi_only,
-            fsf_only,
-            limit,
-        } => commands::cmd_list(osi_only, fsf_only, limit),
-        Commands::Search {
-            query,
-            osi_only,
-            fsf_only,
-        } => commands::cmd_search(&query, osi_only, fsf_only),
-        Commands::Apply {
-            ids,
-            root,
-            yes,
-            permit_promotion,
-            no_file,
-            update_manifest,
-            no_update_manifest,
-            update_readme,
-            no_update_readme,
-        } => commands::cmd_apply(
-            &ids,
-            root,
-            yes,
-            permit_promotion,
-            readme_override(update_readme, no_update_readme),
-            manifest_override(update_manifest, no_update_manifest),
-            no_file,
-        ),
-        Commands::Detect { file, exceptions } => commands::cmd_detect(file.as_deref(), exceptions),
         Commands::Licence { action } => commands::cmd_licence(action),
-        Commands::Scan { id } => commands::cmd_scan(id.as_deref()),
-        Commands::Update {
-            spdx,
-            author,
-            company,
-            email,
-            year,
-            format,
-            yes,
-            permit_promotion,
-            update_readme,
-            no_file,
-            no_update_readme,
-        } => commands::cmd_update(
-            &spdx,
-            author,
-            company,
-            email,
-            year,
-            format,
-            yes,
-            permit_promotion,
-            readme_override(update_readme, no_update_readme),
-            no_file,
-        ),
         Commands::Cache { action } => commands::cmd_cache(action),
         Commands::Check { paths } => commands::cmd_check(paths),
         Commands::Readme { action } => match action {
@@ -209,6 +148,12 @@ pub fn main() -> anyhow::Result<()> {
         } => commands::cmd_report(output, creator_person, creator_organization),
         Commands::Config { action } => commands::cmd_config(action),
     }
+}
+
+fn removed(command: &str, replacement: &str) -> anyhow::Result<()> {
+    Err(runtime::usage(format!(
+        "`{command}` was removed. Use `{replacement}`."
+    )))
 }
 
 pub fn report_error(err: &anyhow::Error) -> i32 {
