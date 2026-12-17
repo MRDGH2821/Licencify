@@ -13,7 +13,9 @@ nav = [
     { "Annotate files" = "how-to/annotate.md" },
     { "Check compliance" = "how-to/check.md" },
     { "Write an SPDX report" = "how-to/report.md" },
-    { "Synchronise REUSE.toml" = "how-to/sync.md" }
+    { "Synchronise REUSE.toml" = "how-to/sync.md" },
+    { "Nest configuration" = "how-to/nested-configuration.md" },
+    { "Migrate configuration" = "how-to/migrate.md" }
   ] }
 ]
 site_name = "Licencify"
