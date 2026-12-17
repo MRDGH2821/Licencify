@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::commands::generate::confirm_proceed;
-use crate::fs::global_fs;
 use crate::nested_config::SHARED_RELATIVE;
 
 pub(crate) struct Planned {
@@ -18,7 +17,7 @@ pub(crate) struct SyncPlan {
     pub errors: Vec<String>,
 }
 
-struct Ann {
+struct ReuseAnnotation {
     paths: Vec<String>,
     precedence: Option<String>,
     copyrights: Vec<String>,
@@ -47,7 +46,7 @@ pub(crate) fn sync(dry_run: bool, yes: bool) -> Result<()> {
     }
     let mut failed = !plan.errors.is_empty();
     for update in &plan.updates {
-        if let Err(error) = write_project_file(&root, &update.rel, &update.contents) {
+        if let Err(error) = crate::fs::write_project_file(&root, &update.rel, &update.contents) {
             eprintln!("{error:#}");
             failed = true;
         }
@@ -64,7 +63,7 @@ pub(crate) fn plan_updates(root: &Path, pending: &[(String, String)]) -> SyncPla
         blocked: Vec::new(),
         errors: Vec::new(),
     };
-    let mut grouped: BTreeMap<String, Vec<Ann>> = BTreeMap::new();
+    let mut grouped: BTreeMap<String, Vec<ReuseAnnotation>> = BTreeMap::new();
     let files = match shared_configs(root) {
         Ok(files) => files,
         Err(error) => {
@@ -123,7 +122,7 @@ pub(crate) fn plan_updates(root: &Path, pending: &[(String, String)]) -> SyncPla
 fn merge_dir(
     root: &Path,
     reuse_rel: &str,
-    items: &[Ann],
+    items: &[ReuseAnnotation],
     pending: &[(String, String)],
 ) -> std::result::Result<Option<Planned>, String> {
     if let Some(message) = settings_conflict(items) {
@@ -185,7 +184,7 @@ fn merge_dir(
     }))
 }
 
-fn settings_conflict(items: &[Ann]) -> Option<String> {
+fn settings_conflict(items: &[ReuseAnnotation]) -> Option<String> {
     for (index, item) in items.iter().enumerate() {
         for other in items.iter().skip(index + 1) {
             if same_paths(item, other) && item.settings != other.settings {
@@ -199,17 +198,17 @@ fn settings_conflict(items: &[Ann]) -> Option<String> {
     None
 }
 
-fn same_paths(left: &Ann, right: &Ann) -> bool {
+fn same_paths(left: &ReuseAnnotation, right: &ReuseAnnotation) -> bool {
     set_of(&left.paths) == set_of(&right.paths)
 }
 
-fn same_spdx(left: &Ann, right: &Ann) -> bool {
+fn same_spdx(left: &ReuseAnnotation, right: &ReuseAnnotation) -> bool {
     precedence(left) == precedence(right)
         && set_of(&left.copyrights) == set_of(&right.copyrights)
         && set_of(&left.licences) == set_of(&right.licences)
 }
 
-fn precedence(item: &Ann) -> &str {
+fn precedence(item: &ReuseAnnotation) -> &str {
     item.precedence.as_deref().unwrap_or("closest")
 }
 
@@ -217,13 +216,13 @@ fn set_of(values: &[String]) -> BTreeSet<&str> {
     values.iter().map(String::as_str).collect()
 }
 
-fn read_reuse(text: &str) -> std::result::Result<Vec<Ann>, String> {
+fn read_reuse(text: &str) -> std::result::Result<Vec<ReuseAnnotation>, String> {
     let value =
         toml::from_str::<toml::Value>(text).map_err(|_| "malformed REUSE.toml".to_string())?;
     read_annotations(&value)
 }
 
-fn read_annotations(value: &toml::Value) -> std::result::Result<Vec<Ann>, String> {
+fn read_annotations(value: &toml::Value) -> std::result::Result<Vec<ReuseAnnotation>, String> {
     let Some(items) = value.get("annotations") else {
         return Ok(Vec::new());
     };
@@ -239,7 +238,7 @@ fn read_annotations(value: &toml::Value) -> std::result::Result<Vec<Ann>, String
         if paths.is_empty() {
             return Err(format!("annotation {index} is missing path"));
         }
-        annotations.push(Ann {
+        annotations.push(ReuseAnnotation {
             paths,
             precedence: table
                 .get("precedence")
@@ -294,7 +293,7 @@ fn string_list(value: Option<&toml::Value>) -> std::result::Result<Vec<String>, 
 
 fn push_annotation(
     doc: &mut toml_edit::DocumentMut,
-    item: &Ann,
+    item: &ReuseAnnotation,
 ) -> std::result::Result<(), String> {
     if !doc.contains_key("annotations") {
         doc.insert(
@@ -393,23 +392,12 @@ fn reuse_file(dir: &str) -> String {
 
 fn emit(plan: &SyncPlan, dry_run: bool) {
     if crate::config::invocation().json {
-        let changes: Vec<_> = plan
-            .updates
-            .iter()
-            .map(|update| {
-                serde_json::json!({
-                    "path": update.rel,
-                    "summary": update.summary,
-                })
-            })
-            .collect();
-        println!(
-            "{}",
-            serde_json::json!({
-                "dry_run": dry_run,
-                "changes": changes,
-                "errors": plan.errors,
-            })
+        crate::config::print_json_plan(
+            dry_run,
+            plan.updates
+                .iter()
+                .map(|update| (update.rel.as_str(), update.summary.as_str())),
+            &plan.errors,
         );
         return;
     }
@@ -420,16 +408,4 @@ fn emit(plan: &SyncPlan, dry_run: bool) {
     for update in &plan.updates {
         println!("{}: {}", update.rel, update.summary);
     }
-}
-
-fn write_project_file(root: &Path, rel: &str, contents: &str) -> Result<()> {
-    let path = root.join(rel);
-    if let Some(parent) = path.parent() {
-        global_fs()
-            .create_dir_all(parent)
-            .with_context(|| format!("could not create {}", parent.display()))?;
-    }
-    global_fs()
-        .write(&path, contents)
-        .with_context(|| format!("could not write {rel}"))
 }

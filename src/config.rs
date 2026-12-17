@@ -147,6 +147,30 @@ pub(crate) fn invocation() -> CliContext {
     cli_context()
 }
 
+pub(crate) fn print_json_plan<'a>(
+    dry_run: bool,
+    changes: impl IntoIterator<Item = (&'a str, &'a str)>,
+    errors: &[String],
+) {
+    let changes: Vec<_> = changes
+        .into_iter()
+        .map(|(path, summary)| {
+            serde_json::json!({
+                "path": path,
+                "summary": summary,
+            })
+        })
+        .collect();
+    println!(
+        "{}",
+        serde_json::json!({
+            "dry_run": dry_run,
+            "changes": changes,
+            "errors": errors,
+        })
+    );
+}
+
 pub(crate) fn warn(message: impl std::fmt::Display) {
     if cli_context().quiet {
         return;

@@ -206,7 +206,7 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
                 .remove_file(&path)
                 .with_context(|| format!("could not remove {}", change.rel))
         } else {
-            write_project_file(&root, &change.rel, &change.contents)
+            crate::fs::write_project_file(&root, &change.rel, &change.contents)
         };
         if let Err(error) = result {
             let message = format!("{error:#}");
@@ -1175,22 +1175,12 @@ fn git_value(key: &str) -> Option<String> {
 
 fn emit_report(changes: &[Change], errors: &[String], dry_run: bool) {
     if crate::config::invocation().json {
-        let changes: Vec<_> = changes
-            .iter()
-            .map(|change| {
-                serde_json::json!({
-                    "path": change.rel,
-                    "summary": change.summary,
-                })
-            })
-            .collect();
-        println!(
-            "{}",
-            serde_json::json!({
-                "dry_run": dry_run,
-                "changes": changes,
-                "errors": errors,
-            })
+        crate::config::print_json_plan(
+            dry_run,
+            changes
+                .iter()
+                .map(|change| (change.rel.as_str(), change.summary.as_str())),
+            errors,
         );
         return;
     }
@@ -1205,16 +1195,4 @@ fn print_plan(changes: &[Change]) {
     for change in changes {
         println!("{}: {}", change.rel, change.summary);
     }
-}
-
-fn write_project_file(root: &Path, rel: &str, contents: &str) -> Result<()> {
-    let path = root.join(rel);
-    if let Some(parent) = path.parent() {
-        global_fs()
-            .create_dir_all(parent)
-            .with_context(|| format!("could not create {}", parent.display()))?;
-    }
-    global_fs()
-        .write(&path, contents)
-        .with_context(|| format!("could not write {rel}"))
 }
