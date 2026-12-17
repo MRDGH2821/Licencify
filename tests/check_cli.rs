@@ -390,6 +390,131 @@ fn ignore_patterns_can_reinclude_only_their_own_matches() {
 }
 
 #[test]
+fn fossil_ignore_rules_apply_to_check_and_report() {
+    let project = Project::plain();
+    fs::create_dir_all(project.root.join(".fossil-settings")).unwrap();
+    write(&project.root, ".fossil-settings/ignore-glob", "build/*\n");
+    write(&project.root, "src/ok.rs", mit_header());
+    write(&project.root, "build/secret.rs", "unlicensed\n");
+    write(
+        &project.root,
+        "licencify.toml",
+        "# SPDX-FileCopyrightText: 2026 Ada Lovelace\n# SPDX-License-Identifier: MIT\nversion = 1\nlicencify-version = 1\nignore-patterns = [\"!build/secret.rs\"]\n",
+    );
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+
+    let stdout = assert_ok(&project.run(&["check"]));
+    assert!(stdout.contains("compliant"), "{stdout}");
+    assert!(!stdout.contains("build/secret.rs"), "{stdout}");
+
+    let report = assert_ok(&project.run(&["report"]));
+    assert!(!report.contains("./build/secret.rs"), "{report}");
+}
+
+#[test]
+fn pijul_ignore_rules_apply_to_check_and_report() {
+    let project = Project::plain();
+    fs::create_dir_all(project.root.join(".pijul")).unwrap();
+    write(&project.root, ".ignore", "build/**\n");
+    write(&project.root, "src/ok.rs", mit_header());
+    write(&project.root, "build/secret.rs", "unlicensed\n");
+    write(
+        &project.root,
+        "licencify.toml",
+        "# SPDX-FileCopyrightText: 2026 Ada Lovelace\n# SPDX-License-Identifier: MIT\nversion = 1\nlicencify-version = 1\nignore-patterns = [\"!build/secret.rs\"]\n",
+    );
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+
+    let stdout = assert_ok(&project.run(&["check"]));
+    assert!(stdout.contains("compliant"), "{stdout}");
+    assert!(!stdout.contains("build/secret.rs"), "{stdout}");
+
+    let report = assert_ok(&project.run(&["report"]));
+    assert!(!report.contains("./build/secret.rs"), "{report}");
+}
+
+#[test]
+fn jujutsu_ignore_rules_apply_to_check_and_report() {
+    let project = Project::plain();
+    fs::create_dir_all(project.root.join(".jj")).unwrap();
+    write(&project.root, ".jjignore", "build/**\n");
+    write(&project.root, "src/ok.rs", mit_header());
+    write(&project.root, "build/secret.rs", "unlicensed\n");
+    write(
+        &project.root,
+        "licencify.toml",
+        "# SPDX-FileCopyrightText: 2026 Ada Lovelace\n# SPDX-License-Identifier: MIT\nversion = 1\nlicencify-version = 1\nignore-patterns = [\"!build/secret.rs\"]\n",
+    );
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+
+    let stdout = assert_ok(&project.run(&["check"]));
+    assert!(stdout.contains("compliant"), "{stdout}");
+    assert!(!stdout.contains("build/secret.rs"), "{stdout}");
+
+    let report = assert_ok(&project.run(&["report"]));
+    assert!(!report.contains("./build/secret.rs"), "{report}");
+}
+
+#[test]
+fn mercurial_ignore_rules_apply_to_check_and_report() {
+    let project = Project::plain();
+    fs::create_dir_all(project.root.join(".hg")).unwrap();
+    write(&project.root, ".hgignore", "glob:build/**\n");
+    write(&project.root, "src/ok.rs", mit_header());
+    write(&project.root, "build/secret.rs", "unlicensed\n");
+    write(
+        &project.root,
+        "licencify.toml",
+        "# SPDX-FileCopyrightText: 2026 Ada Lovelace\n# SPDX-License-Identifier: MIT\nversion = 1\nlicencify-version = 1\nignore-patterns = [\"!build/secret.rs\"]\n",
+    );
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+
+    let stdout = assert_ok(&project.run(&["check"]));
+    assert!(stdout.contains("compliant"), "{stdout}");
+    assert!(!stdout.contains("build/secret.rs"), "{stdout}");
+
+    let report = assert_ok(&project.run(&["report"]));
+    assert!(!report.contains("./build/secret.rs"), "{report}");
+}
+
+#[test]
+fn malformed_vcs_ignore_rules_stop_check_and_report() {
+    let mercurial = Project::plain();
+    fs::create_dir_all(mercurial.root.join(".hg")).unwrap();
+    write(&mercurial.root, ".hgignore", "syntax: unsupported\n");
+    write(&mercurial.root, "src/ok.rs", mit_header());
+    write(&mercurial.root, "LICENSES/MIT.txt", "MIT\n");
+
+    let output = mercurial.run(&["check"]);
+    let stdout = assert_findings(&output);
+    assert!(
+        stdout.contains(".hgignore: malformed Mercurial ignore syntax"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("not compliant"), "{stdout}");
+
+    let report = mercurial.run(&["report"]);
+    let report_stdout = assert_findings(&report);
+    assert!(
+        report_stdout.contains(".hgignore: malformed Mercurial ignore syntax"),
+        "{report_stdout}"
+    );
+
+    let pijul = Project::plain();
+    fs::create_dir_all(pijul.root.join(".pijul")).unwrap();
+    fs::write(pijul.root.join(".ignore"), [0, 1, 2]).unwrap();
+    write(&pijul.root, "src/ok.rs", mit_header());
+    write(&pijul.root, "LICENSES/MIT.txt", "MIT\n");
+
+    let output = pijul.run(&["check"]);
+    let stdout = assert_findings(&output);
+    assert!(
+        stdout.contains(".ignore: malformed ignore rules: NUL byte"),
+        "{stdout}"
+    );
+}
+
+#[test]
 fn unreadable_git_ignore_fails_and_a_project_without_vcs_does_not() {
     let git = Project::git();
     write(&git.root, "src/foo.rs", mit_header());
