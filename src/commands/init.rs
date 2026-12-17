@@ -13,13 +13,13 @@ pub fn cmd_init(
     dry_run: bool,
     yes: bool,
 ) -> Result<()> {
-    let _ = paths;
     let fs = global_fs();
     let config_path = Config::project_path()?;
     ensure_shared_config(&*fs, &config_path, dry_run)?;
 
     let config = Config::load_effective(None)?;
     let selection = licence_selection(&config, &*fs, &config_path);
+    warn_conflicts(&*fs, &selection, &paths);
     if selection.ids.is_empty() {
         offer_reuse_sync(dry_run, yes)?;
         return Ok(());
@@ -260,6 +260,117 @@ fn update_single_readme(
         .unwrap_or_else(|| PathBuf::from(LicenceName::resolve(config.basename_setting()).as_str()));
     crate::readme::report_readme(crate::readme::update_readme(&selection.ids[0], &link));
     Ok(())
+}
+
+fn warn_conflicts(fs: &dyn crate::fs::Fs, selection: &Selection, paths: &[PathBuf]) {
+    if selection.ids.is_empty() {
+        return;
+    }
+    for (rel, expression) in file_declarations(fs) {
+        if !path_selected(&rel, paths) || !expression_conflicts(&expression, selection) {
+            continue;
+        }
+        crate::config::warn(format!(
+            "{rel} has a conflicting licence declaration; skipping it. Run `licencify annotate --augment` or `--replace`"
+        ));
+    }
+}
+
+fn expression_conflicts(expression: &str, selection: &Selection) -> bool {
+    let mut declared = Selection {
+        ids: Vec::new(),
+        compound: false,
+    };
+    declared.push_expression(expression);
+    declared.ids.iter().any(|id| {
+        !selection
+            .ids
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(id))
+    })
+}
+
+fn path_selected(rel: &str, paths: &[PathBuf]) -> bool {
+    if paths.is_empty() {
+        return true;
+    }
+    paths.iter().any(|path| {
+        let path = path.to_string_lossy().replace('\\', "/");
+        let path = path.trim_start_matches("./").trim_end_matches('/');
+        rel == path || rel.starts_with(&format!("{path}/")) || path.starts_with(&format!("{rel}/"))
+    })
+}
+
+fn file_declarations(fs: &dyn crate::fs::Fs) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut stack = vec![PathBuf::from(".")];
+    while let Some(dir) = stack.pop() {
+        for child in fs.read_dir(&dir) {
+            let name = child
+                .file_name()
+                .and_then(|item| item.to_str())
+                .unwrap_or("");
+            if name.is_empty()
+                || name == ".git"
+                || name == "target"
+                || name == "node_modules"
+                || name == "LICENSES"
+                || is_licence_filename(name)
+            {
+                continue;
+            }
+            if !fs.read_dir(&child).is_empty() {
+                stack.push(child);
+                continue;
+            }
+            let Some(text) = fs.read_to_string(&child) else {
+                continue;
+            };
+            if text.len() > 500_000 || text.contains('\0') {
+                continue;
+            }
+            let rel = child
+                .to_string_lossy()
+                .replace('\\', "/")
+                .trim_start_matches("./")
+                .to_string();
+            for expression in spdx_expressions(&text) {
+                found.push((rel.clone(), expression));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn is_licence_filename(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    stem == "LICENCE"
+        || stem == "LICENSE"
+        || stem == "COPYING"
+        || stem.starts_with("LICENCE-")
+        || stem.starts_with("LICENSE-")
+        || stem.starts_with("COPYING-")
+}
+
+fn spdx_expressions(text: &str) -> Vec<String> {
+    const TAG: &str = "SPDX-License-Identifier:";
+    let mut expressions = Vec::new();
+    for line in text.lines() {
+        let Some(index) = line.find(TAG) else {
+            continue;
+        };
+        let value = line[index + TAG.len()..]
+            .trim()
+            .trim_end_matches("*/")
+            .trim()
+            .trim_end_matches("-->")
+            .trim();
+        if !value.is_empty() {
+            expressions.push(value.to_string());
+        }
+    }
+    expressions
 }
 
 fn update_package_manifests(selection: &Selection, dry_run: bool) -> Result<()> {

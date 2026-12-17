@@ -381,3 +381,34 @@ fn init_several_licences_skip_the_root_file_and_refuse_manifest_guesses() {
         original
     );
 }
+
+#[test]
+fn init_skips_conflicting_declarations_and_points_at_annotate() {
+    let project = Project::new();
+    project.write(".config/licencify/config.toml", &mit_config());
+    let source = "// SPDX-License-Identifier: Apache-2.0\nfn demo() {}\n";
+    project.write("src/lib.rs", source);
+    project.write(
+        "docs/guide.md",
+        "Guide\n\nSPDX-License-Identifier: GPL-3.0-only\n",
+    );
+
+    let output = project.init();
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let stderr = text(&output.stderr);
+    assert!(stderr.contains("src/lib.rs"), "{stderr}");
+    assert!(stderr.contains("docs/guide.md"), "{stderr}");
+    assert!(stderr.contains("annotate --augment"), "{stderr}");
+    assert!(stderr.contains("--replace"), "{stderr}");
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/lib.rs")).unwrap(),
+        source
+    );
+
+    let scoped = project.run(&["init", "src/lib.rs"]);
+    assert!(scoped.status.success(), "{}", text(&scoped.stderr));
+    let scoped_err = text(&scoped.stderr);
+    assert!(scoped_err.contains("src/lib.rs"), "{scoped_err}");
+    assert!(!scoped_err.contains("docs/guide.md"), "{scoped_err}");
+}
