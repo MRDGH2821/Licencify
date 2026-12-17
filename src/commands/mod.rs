@@ -1,6 +1,7 @@
 mod add;
 mod apply;
 mod cache_cmd;
+mod check;
 mod config_cmd;
 mod detect_cmd;
 mod generate;
@@ -14,6 +15,7 @@ mod update;
 pub use add::cmd_add;
 pub use apply::cmd_apply;
 pub use cache_cmd::cmd_cache;
+pub use check::cmd_check;
 pub use config_cmd::cmd_config;
 pub use detect_cmd::cmd_detect;
 pub use init::cmd_init;
