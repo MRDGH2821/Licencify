@@ -34,9 +34,21 @@ fn cmd_cache_info() -> anyhow::Result<()> {
     } else {
         0
     };
+    let bytes = cache_size(fs.as_ref(), &dir);
+    if crate::config::invocation().json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "directory": dir.display().to_string(),
+                "files": count,
+                "bytes": bytes,
+            })
+        );
+        return Ok(());
+    }
     println!("Cache directory: {}", dir.display());
     println!("Cached files: {}", count);
-    println!("Cache size: {} bytes", cache_size(fs.as_ref(), &dir));
+    println!("Cache size: {bytes} bytes");
     Ok(())
 }
 
@@ -120,8 +132,8 @@ fn cmd_cache_fetch(id: Option<&str>) -> anyhow::Result<()> {
                     continue;
                 }
 
-                print!("\r[{}/{}] Fetching {}...", i + 1, total, id);
-                std::io::stdout().flush().ok();
+                eprint!("\r[{}/{}] Fetching {}...", i + 1, total, id);
+                std::io::stderr().flush().ok();
 
                 match prov.fetch_detail(id) {
                     Ok(_) => {
@@ -135,8 +147,8 @@ fn cmd_cache_fetch(id: Option<&str>) -> anyhow::Result<()> {
             }
 
             if fetched > 0 || failed > 0 {
-                print!("\r{:width$}\r", "", width = 60);
-                std::io::stdout().flush().ok();
+                eprint!("\r{:width$}\r", "", width = 60);
+                std::io::stderr().flush().ok();
             }
 
             println!(

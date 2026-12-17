@@ -27,6 +27,23 @@ pub fn cmd_search(query: &str, osi_only: bool, fsf_only: bool) -> anyhow::Result
         runner.exit(1);
     }
 
+    if crate::config::invocation().json {
+        let rows: Vec<_> = results
+            .iter()
+            .map(|license| {
+                serde_json::json!({
+                    "id": license.license_id,
+                    "name": license.name,
+                    "osi": license.is_osi_approved,
+                    "fsf": license.is_fsf_libre,
+                    "deprecated": license.is_deprecated_license_id,
+                })
+            })
+            .collect();
+        println!("{}", serde_json::to_string(&rows)?);
+        return Ok(());
+    }
+
     for license in &results {
         let mut flags = Vec::new();
         if license.is_osi_approved {

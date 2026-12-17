@@ -28,13 +28,21 @@ fn cmd_config_init() -> Result<()> {
 
 fn cmd_config_get(key: &str) -> Result<()> {
     let config = Config::load_effective(None)?;
-    if CONFIG_KEYS.contains(&key) {
+    let known = CONFIG_KEYS.contains(&key);
+    let value = known.then(|| config_value(&config, key)).flatten();
+    if crate::config::invocation().json {
         println!(
             "{}",
-            config_value(&config, key).unwrap_or("(not set)".into())
+            serde_json::json!({
+                "key": key,
+                "value": value,
+            })
         );
-    } else {
-        eprintln!("Warning: unknown config key `{key}`; ignored");
+    } else if known {
+        println!("{}", value.unwrap_or_else(|| "(not set)".into()));
+    }
+    if !known {
+        crate::config::warn(format!("unknown config key `{key}`; ignored"));
     }
     Ok(())
 }

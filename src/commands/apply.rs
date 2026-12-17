@@ -97,24 +97,28 @@ pub fn cmd_apply(
         && let Some(existing) = &plan.previous
         && !yes
     {
-        if !std::io::stdin().is_terminal() {
-            anyhow::bail!(
+        if crate::config::invocation().no_input || !std::io::stdin().is_terminal() {
+            let message = format!(
                 "Refusing to replace existing primary licence file {}: run interactively or pass --yes",
                 existing.display()
             );
+            if crate::config::invocation().no_input {
+                return Err(crate::runtime::usage(message));
+            }
+            anyhow::bail!(message);
         }
         let prompt = format!(
             "About to replace the primary licence with {} ({}). Continue? [y/N] ",
             info.name, info.id
         );
-        print!("{prompt}");
-        std::io::stdout().flush()?;
+        eprint!("{prompt}");
+        std::io::stderr().flush()?;
         let mut input = String::new();
         std::io::stdin().read_line(&mut input)?;
         let answer = input.trim();
         let confirmed = answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes");
         if !confirmed {
-            println!("Aborted.");
+            eprintln!("Aborted.");
             return Ok(());
         }
     }

@@ -5,12 +5,25 @@ use std::fmt;
 #[command(
     name = "licencify",
     about = "Add open-source licenses to projects",
-    version
+    version,
+    after_help = "Examples:\n  licencify init\n  licencify add MIT --author \"Ada Lovelace\" --year 2026\n  licencify list --limit 20\n  licencify config get licence"
 )]
 pub struct Cli {
     /// Report each resolved setting's source without printing its value
-    #[arg(long, global = true)]
+    #[arg(short, long, global = true, conflicts_with = "quiet")]
     pub verbose: bool,
+
+    /// Suppress non-error warnings
+    #[arg(short, long, global = true, conflicts_with = "verbose")]
+    pub quiet: bool,
+
+    /// Never prompt; exit 2 when required input is missing
+    #[arg(long, global = true)]
+    pub no_input: bool,
+
+    /// Print structured data on stdout
+    #[arg(long, global = true)]
+    pub json: bool,
 
     /// Where add and update record the selected licence, author, and format
     #[arg(long, global = true, value_enum)]
@@ -52,6 +65,9 @@ impl fmt::Display for LicenseFormat {
 #[derive(Subcommand)]
 pub enum Commands {
     /// Add a license to the current project
+    #[command(
+        after_help = "Examples:\n  licencify add MIT\n  licencify add Apache-2.0 --author \"Ada Lovelace\" --year 2026 --yes"
+    )]
     Add {
         /// SPDX license identifier. Omit to use the configured licence.
         spdx: Option<String>,
@@ -69,15 +85,15 @@ pub enum Commands {
         email: Option<String>,
 
         /// Copyright year (default: current year)
-        #[arg(short, long)]
+        #[arg(long)]
         year: Option<String>,
 
         /// Output format: txt (default), html, or md
-        #[arg(short, long, default_value = "txt")]
+        #[arg(long, default_value = "txt")]
         format: LicenseFormat,
 
         /// Skip all prompts and use defaults
-        #[arg(short = 'Y', long)]
+        #[arg(short = 'y', short_alias = 'Y', long)]
         yes: bool,
 
         /// Promote one matching additional licence to primary
@@ -97,9 +113,13 @@ pub enum Commands {
     },
 
     /// Create the shared project config
+    #[command(after_help = "Examples:\n  licencify init")]
     Init,
 
     /// Apply selected licence ids and record them in project configuration
+    #[command(
+        after_help = "Examples:\n  licencify apply --yes\n  licencify apply MIT Apache-2.0 --yes"
+    )]
     Apply {
         /// SPDX licence identifiers
         #[arg(value_name = "ID")]
@@ -110,7 +130,7 @@ pub enum Commands {
         root: bool,
 
         /// Skip confirmation prompts
-        #[arg(short = 'Y', long)]
+        #[arg(short = 'y', short_alias = 'Y', long)]
         yes: bool,
 
         /// Promote one matching additional licence to primary
@@ -135,6 +155,7 @@ pub enum Commands {
     },
 
     /// List available licenses
+    #[command(after_help = "Examples:\n  licencify list\n  licencify list --limit 20")]
     List {
         /// Show only OSI-approved licenses
         #[arg(long)]
@@ -150,6 +171,7 @@ pub enum Commands {
     },
 
     /// Search available licenses by name or ID
+    #[command(after_help = "Examples:\n  licencify search MIT\n  licencify search bsd --osi-only")]
     Search {
         /// Search query (matches name or license ID)
         query: String,
@@ -164,15 +186,20 @@ pub enum Commands {
     },
 
     /// Detect the current project's license
+    #[command(after_help = "Examples:\n  licencify detect")]
     Detect,
 
     /// Report licence files and README claims without changing files
+    #[command(after_help = "Examples:\n  licencify scan\n  licencify scan MIT")]
     Scan {
         /// Expected primary licence ID; does not replace additional licences
         id: Option<String>,
     },
 
     /// Change the project's license
+    #[command(
+        after_help = "Examples:\n  licencify update Apache-2.0 --yes\n  licencify update MIT --year 2026 --yes"
+    )]
     Update {
         /// SPDX license identifier to change to
         spdx: String,
@@ -190,15 +217,15 @@ pub enum Commands {
         email: Option<String>,
 
         /// Copyright year
-        #[arg(short, long)]
+        #[arg(long)]
         year: Option<String>,
 
         /// Output format: txt (default), html, or md
-        #[arg(short, long, default_value = "txt")]
+        #[arg(long, default_value = "txt")]
         format: LicenseFormat,
 
         /// Skip confirmation prompts
-        #[arg(short = 'Y', long)]
+        #[arg(short = 'y', short_alias = 'Y', long)]
         yes: bool,
 
         /// Promote one matching additional licence to primary
@@ -218,12 +245,14 @@ pub enum Commands {
     },
 
     /// Manage the global SPDX detail cache
+    #[command(after_help = "Examples:\n  licencify cache\n  licencify cache update")]
     Cache {
         #[command(subcommand)]
         action: Option<CacheAction>,
     },
 
     /// Manage configuration
+    #[command(after_help = "Examples:\n  licencify config list\n  licencify config get licence")]
     Config {
         #[command(subcommand)]
         action: ConfigAction,

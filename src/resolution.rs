@@ -137,7 +137,9 @@ pub fn resolve_template(
     }
 
     if html_format {
-        eprintln!("Warning: no HTML template for {spdx_id}; writing plain text instead.");
+        crate::config::warn(format!(
+            "no HTML template for {spdx_id}; writing plain text instead."
+        ));
         if let Some((text, source)) = find_custom_template(spdx_id, "txt", config)? {
             return Ok(resolved(text, source, &LicenseFormat::Txt));
         }
@@ -281,7 +283,9 @@ fn resolve_bundled_or_fallback(
         if let Some(text) = bundled_template(spdx_id, "html") {
             return Ok(resolved(text, "built-in".to_string(), format));
         }
-        eprintln!("Warning: no HTML template for {spdx_id}; writing plain text instead.");
+        crate::config::warn(format!(
+            "no HTML template for {spdx_id}; writing plain text instead."
+        ));
         if let Some((text, source)) = find_custom_template(spdx_id, "txt", config)? {
             return Ok(resolved(text, source, &LicenseFormat::Txt));
         }

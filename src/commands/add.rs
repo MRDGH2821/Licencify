@@ -17,7 +17,13 @@ pub fn cmd_add(
     let config = crate::config::Config::load_effective(None)?;
     let update_readme =
         crate::readme::readme_updates_enabled(update_readme, config.default.update_readme);
-    resolution::resolve_author(author.clone(), Some(&config))?;
+    resolution::resolve_author(author.clone(), Some(&config)).map_err(|error| {
+        if crate::config::invocation().no_input {
+            crate::runtime::usage(error.to_string())
+        } else {
+            error
+        }
+    })?;
     let spdx =
         super::generate::selected_licence_id(spdx, config.default.license.as_deref(), false)?;
     let info = prov.info(&spdx)?;
@@ -45,20 +51,20 @@ pub fn cmd_add(
         .unwrap_or(additional.as_slice());
     let extras = super::generate::plan_missing_extras(&ctx, &config, &prov, extra_ids, &format)?;
 
-    if !yes && std::io::stdin().is_terminal() {
-        println!("About to add license: {} ({})", info.name, recorded);
-        println!("  Author:  {}", ctx.author);
+    if !yes && std::io::stdin().is_terminal() && !crate::config::invocation().no_input {
+        eprintln!("About to add license: {} ({})", info.name, recorded);
+        eprintln!("  Author:  {}", ctx.author);
         if let Some(ref company) = ctx.company {
-            println!("  Company: {}", company);
+            eprintln!("  Company: {}", company);
         }
         if let Some(ref email) = ctx.email {
-            println!("  Email:   {}", email);
+            eprintln!("  Email:   {}", email);
         }
-        println!("  Format:  {}", plan.format);
-        println!();
+        eprintln!("  Format:  {}", plan.format);
+        eprintln!();
     }
     if !super::generate::confirm_proceed(yes, "Continue? [Y/n] ", true)? {
-        println!("Aborted.");
+        eprintln!("Aborted.");
         return Ok(());
     }
     let fs = global_fs();
@@ -70,7 +76,7 @@ pub fn cmd_add(
             false,
         )?
     {
-        println!("Aborted.");
+        eprintln!("Aborted.");
         return Ok(());
     }
 
