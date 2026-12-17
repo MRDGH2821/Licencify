@@ -1,16 +1,307 @@
-use crate::{config::Config, fs::global_fs};
+use std::path::{Path, PathBuf};
+
+use crate::{
+    cli::LicenseFormat, config::Config, fs::global_fs, licence_name::LicenceName, resolution,
+    template,
+};
 use anyhow::Result;
 
-pub fn cmd_init() -> Result<()> {
+pub fn cmd_init(
+    paths: Vec<PathBuf>,
+    update_manifest: Option<bool>,
+    update_readme: Option<bool>,
+    dry_run: bool,
+    yes: bool,
+) -> Result<()> {
+    let _ = paths;
     let fs = global_fs();
-    let path = Config::project_path()?;
-    if fs.exists(&path) {
-        println!("Project config already exists: {}", path.display());
+    let config_path = Config::project_path()?;
+    ensure_shared_config(&*fs, &config_path, dry_run)?;
+
+    let config = Config::load_effective(None)?;
+    let selection = licence_selection(&config, &*fs, &config_path);
+    if selection.ids.is_empty() {
+        offer_reuse_sync(dry_run, yes)?;
         return Ok(());
     }
-    Config::default().save_to_path(&path)?;
-    println!("Created project config: {}", path.display());
+
+    let bodies = licence_bodies(&config, &*fs, &selection, dry_run)?;
+    if selection.single() {
+        write_root_file(&config, &*fs, &selection.ids[0], &bodies, dry_run)?;
+    }
+    if crate::readme::readme_updates_enabled(update_readme, config.default.update_readme) {
+        update_single_readme(&config, &*fs, &selection, dry_run)?;
+    }
+    if update_manifest.unwrap_or(config.default.update_manifest.unwrap_or(false)) {
+        update_package_manifests(&selection, dry_run)?;
+    }
+    offer_reuse_sync(dry_run, yes)?;
     Ok(())
+}
+
+fn ensure_shared_config(fs: &dyn crate::fs::Fs, config_path: &Path, dry_run: bool) -> Result<()> {
+    if fs.exists(config_path) {
+        println!("Project config already exists: {}", config_path.display());
+        return Ok(());
+    }
+    let root = Config::project_root()?;
+    if let Some(existing) = other_shared_config(fs, &root, config_path) {
+        println!("Project config already exists: {}", existing.display());
+        return Ok(());
+    }
+    if dry_run {
+        println!("Would create project config: {}", config_path.display());
+        return Ok(());
+    }
+    Config::default().save_to_path(config_path)?;
+    println!("Created project config: {}", config_path.display());
+    Ok(())
+}
+
+fn other_shared_config(fs: &dyn crate::fs::Fs, root: &Path, config_path: &Path) -> Option<PathBuf> {
+    for rel in crate::nested_config::SHARED_RELATIVE {
+        let candidate = root.join(rel);
+        if candidate != config_path && fs.exists(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+struct Selection {
+    ids: Vec<String>,
+    compound: bool,
+}
+
+impl Selection {
+    fn single(&self) -> bool {
+        self.ids.len() == 1 && !self.compound
+    }
+}
+
+fn licence_selection(config: &Config, fs: &dyn crate::fs::Fs, config_path: &Path) -> Selection {
+    let mut selection = Selection {
+        ids: Vec::new(),
+        compound: false,
+    };
+    if let Some(licence) = config.default.license.as_deref() {
+        selection.push_expression(licence);
+    }
+    if let Some(extras) = config.default.additional_licences.as_deref() {
+        for extra in extras {
+            selection.push_id(extra);
+        }
+    }
+    if let Some(text) = fs.read_to_string(config_path)
+        && let Ok(value) = toml::from_str::<toml::Value>(&text)
+    {
+        selection.push_annotations(&value);
+    }
+    selection
+}
+
+impl Selection {
+    fn push_expression(&mut self, expression: &str) {
+        let expression = expression.trim();
+        if expression.is_empty() {
+            return;
+        }
+        let mut after_with = false;
+        for token in expression.split(|ch: char| ch.is_whitespace() || ch == '(' || ch == ')') {
+            let token = token.trim().trim_matches('+');
+            if token.is_empty() {
+                continue;
+            }
+            if token.eq_ignore_ascii_case("WITH") {
+                after_with = true;
+                continue;
+            }
+            if token.eq_ignore_ascii_case("AND") || token.eq_ignore_ascii_case("OR") {
+                self.compound = true;
+                after_with = false;
+                continue;
+            }
+            if after_with {
+                continue;
+            }
+            self.push_id(token);
+        }
+    }
+
+    fn push_id(&mut self, id: &str) {
+        let id = canonical_id(id);
+        if id.is_empty() || self.ids.iter().any(|existing| existing == &id) {
+            return;
+        }
+        self.ids.push(id);
+    }
+
+    fn push_annotations(&mut self, value: &toml::Value) {
+        let Some(items) = value.get("annotations").and_then(toml::Value::as_array) else {
+            return;
+        };
+        for item in items {
+            let Some(licence) = item.get("SPDX-License-Identifier") else {
+                continue;
+            };
+            for text in toml_strings(licence) {
+                self.push_expression(&text);
+            }
+        }
+    }
+}
+
+fn toml_strings(value: &toml::Value) -> Vec<String> {
+    match value {
+        toml::Value::String(text) => vec![text.clone()],
+        toml::Value::Array(items) => items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_string))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn canonical_id(id: &str) -> String {
+    if resolution::is_proprietary_id(id) {
+        "LicenseRef-Proprietary".to_string()
+    } else {
+        id.to_string()
+    }
+}
+
+fn licence_bodies(
+    config: &Config,
+    fs: &dyn crate::fs::Fs,
+    selection: &Selection,
+    dry_run: bool,
+) -> Result<Vec<(String, String)>> {
+    let mut bodies = Vec::new();
+    for id in &selection.ids {
+        let dest = PathBuf::from(format!("LICENSES/{id}.txt"));
+        let body = if let Some(existing) = fs.read_to_string(&dest) {
+            existing
+        } else {
+            let rendered = render_licence(config, id)?;
+            if dry_run {
+                println!("Would write {}", dest.display());
+            } else {
+                fs.create_dir_all(Path::new("LICENSES"))?;
+                fs.write(&dest, &rendered)?;
+                println!("Created {}", dest.display());
+            }
+            rendered
+        };
+        bodies.push((id.clone(), body));
+    }
+    Ok(bodies)
+}
+
+fn render_licence(config: &Config, id: &str) -> Result<String> {
+    let author = config.default.author.clone().unwrap_or_default();
+    let year = resolution::resolve_year(None, Some(config));
+    let context = template::render_context(
+        &year,
+        &author,
+        config.default.company.as_deref(),
+        config.default.email.as_deref(),
+    );
+    let resolved = resolution::resolve_template(id, Some(config), None, &LicenseFormat::Txt)?;
+    let mut text = template::render_with_context(&resolved.text, &context)?;
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    Ok(text)
+}
+
+fn write_root_file(
+    config: &Config,
+    fs: &dyn crate::fs::Fs,
+    id: &str,
+    bodies: &[(String, String)],
+    dry_run: bool,
+) -> Result<()> {
+    if crate::commands::generate::detect_primary(fs)?.is_some() {
+        return Ok(());
+    }
+    let name = LicenceName::resolve(config.basename_setting());
+    let path = PathBuf::from(name.as_str());
+    let body = bodies
+        .iter()
+        .find(|(licence, _)| licence == id)
+        .map(|(_, body)| body.clone())
+        .unwrap_or_default();
+    if dry_run {
+        println!("Would write {}", path.display());
+        return Ok(());
+    }
+    fs.write(&path, &body)?;
+    println!("Created {}", path.display());
+    Ok(())
+}
+
+fn update_single_readme(
+    config: &Config,
+    fs: &dyn crate::fs::Fs,
+    selection: &Selection,
+    dry_run: bool,
+) -> Result<()> {
+    if !selection.single() {
+        return Ok(());
+    }
+    let Some(readme) = crate::readme::find_readme(fs) else {
+        return Ok(());
+    };
+    if dry_run {
+        println!("Would update {readme}");
+        return Ok(());
+    }
+    let link = crate::commands::generate::detect_primary(fs)?
+        .unwrap_or_else(|| PathBuf::from(LicenceName::resolve(config.basename_setting()).as_str()));
+    crate::readme::report_readme(crate::readme::update_readme(&selection.ids[0], &link));
+    Ok(())
+}
+
+fn update_package_manifests(selection: &Selection, dry_run: bool) -> Result<()> {
+    let Some(primary) = selection.ids.first() else {
+        return Ok(());
+    };
+    if dry_run {
+        println!("Would update package manifests for {primary}");
+        return Ok(());
+    }
+    let additional: Vec<String> = if selection.single() {
+        Vec::new()
+    } else {
+        selection.ids.iter().skip(1).cloned().collect()
+    };
+    if !selection.single() && additional.is_empty() {
+        anyhow::bail!(
+            "refusing to guess a package licence expression for {}",
+            selection.ids.join(", ")
+        );
+    }
+    let updated = crate::project::update_manifest(primary, "", "", &additional)?;
+    if !updated.is_empty() {
+        println!("Updated: {}", updated.join(", "));
+    }
+    Ok(())
+}
+
+/// `sync` reads the real disk. Skip it when unit tests have substituted an
+/// in-memory filesystem, so `cargo test --lib` cannot rewrite this repository.
+fn offer_reuse_sync(dry_run: bool, yes: bool) -> Result<()> {
+    let root = Config::project_root()?;
+    let marker = Config::project_path()?;
+    if global_fs().exists(&marker) != marker.exists() {
+        return Ok(());
+    }
+    let root = root.canonicalize().unwrap_or(root);
+    let plan = crate::sync::plan_updates(&root, &[]);
+    if plan.updates.is_empty() && plan.errors.is_empty() {
+        return Ok(());
+    }
+    crate::sync::sync(dry_run, yes)
 }
 
 #[cfg(test)]
@@ -18,6 +309,10 @@ mod tests {
     use super::*;
     use crate::fs::{FsGuard, MemFs};
     use std::sync::Arc;
+
+    fn run() -> Result<()> {
+        cmd_init(Vec::new(), None, None, false, false)
+    }
 
     #[test]
     fn cmd_init_creates_project_config_with_schema_url() {
@@ -30,7 +325,7 @@ mod tests {
         )
         .unwrap();
 
-        let result = cmd_init();
+        let result = run();
         assert!(result.is_ok());
 
         let path = Config::project_path().unwrap();
@@ -57,7 +352,7 @@ mod tests {
         let original = "# custom config\n[default]\nauthor = \"Tester\"\n";
         fs.write(&path, original).unwrap();
 
-        let result = cmd_init();
+        let result = run();
         assert!(result.is_ok());
 
         let content = fs.read_to_string(&path).unwrap();
