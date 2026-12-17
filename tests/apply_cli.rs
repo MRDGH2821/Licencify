@@ -951,7 +951,7 @@ fn apply_no_file_skips_additional_licence_files() {
 }
 
 #[test]
-fn apply_skips_manifest_update_when_additional_licences_are_configured() {
+fn apply_manifest_update_fails_when_additional_licences_are_configured() {
     let project = Project::new();
     write_manifests(&project);
     project.write(
@@ -961,12 +961,81 @@ fn apply_skips_manifest_update_when_additional_licences_are_configured() {
 
     let output = project.apply("en_US.UTF-8");
 
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output.stderr));
+    assert!(text(&output.stderr).contains("refusing to guess"));
+    let cargo = fs::read_to_string(project.root.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("license = \"Apache-2.0\""), "{cargo}");
+    assert!(!cargo.contains("license = \"MIT\""), "{cargo}");
+}
+
+#[test]
+fn apply_manifest_update_fails_when_files_declare_different_licences() {
+    let project = Project::new();
+    write_manifests(&project);
+    project.write(
+        "src/mit.rs",
+        "// SPDX-License-Identifier: MIT\nfn mit() {}\n",
+    );
+    project.write(
+        "src/apache.rs",
+        "// SPDX-License-Identifier: Apache-2.0\nfn apache() {}\n",
+    );
+    project.write(
+        ".config/licencify/config.toml",
+        "[default]\nlicence = \"MIT\"\nauthor = \"Author\"\nupdate-manifest = true\n",
+    );
+
+    let output = project.apply("en_US.UTF-8");
+
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output.stderr));
+    let stderr = text(&output.stderr);
+    assert!(stderr.contains("refusing to guess"), "{stderr}");
+    assert!(stderr.contains("MIT"), "{stderr}");
+    assert!(stderr.contains("Apache-2.0"), "{stderr}");
+    let cargo = fs::read_to_string(project.root.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("license = \"Apache-2.0\""), "{cargo}");
+}
+
+#[test]
+fn apply_manifest_update_accepts_one_matching_file_licence() {
+    let project = Project::new();
+    write_manifests(&project);
+    project.write(
+        "src/lib.rs",
+        "// SPDX-License-Identifier: MIT\nfn demo() {}\n",
+    );
+    project.write(
+        ".config/licencify/config.toml",
+        "[default]\nlicence = \"MIT\"\nauthor = \"Author\"\nupdate-manifest = true\n",
+    );
+
+    let output = project.apply("en_US.UTF-8");
+
     assert_success(&output);
-    assert!(text(&output.stderr).contains("skipping manifest updates"));
+    let cargo = fs::read_to_string(project.root.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("license = \"MIT\""), "{cargo}");
+}
+
+#[test]
+fn apply_manifest_update_reports_a_broken_manifest_path() {
+    let project = Project::new();
+    project.write("Cargo.toml", "this is not toml\n");
+    project.write(
+        "package.json",
+        "{\n  \"name\": \"demo\",\n  \"license\": \"Apache-2.0\"\n}\n",
+    );
+    project.write(
+        ".config/licencify/config.toml",
+        "[default]\nlicence = \"MIT\"\nauthor = \"Author\"\nupdate-manifest = true\n",
+    );
+
+    let output = project.apply("en_US.UTF-8");
+
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output.stderr));
+    let stderr = text(&output.stderr);
     assert!(
-        fs::read_to_string(project.root.join("Cargo.toml"))
-            .unwrap()
-            .contains("Apache-2.0")
+        stderr.contains("Failed manifest updates: Cargo.toml"),
+        "{stderr}"
     );
 }
 
