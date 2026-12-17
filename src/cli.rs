@@ -200,6 +200,20 @@ pub enum Commands {
         yes: bool,
     },
 
+    /// Copy REUSE declarations from licencify.toml into REUSE.toml
+    #[command(
+        after_help = "Examples:\n  licencify sync\n  licencify sync --dry-run\n  licencify sync --yes"
+    )]
+    Sync {
+        /// Show the planned writes and do not change files.
+        #[arg(short = 'n', long)]
+        dry_run: bool,
+
+        /// Apply the planned writes without prompting.
+        #[arg(short = 'y', short_alias = 'Y', long)]
+        yes: bool,
+    },
+
     /// Write an SPDX 2.3 tag-value report
     #[command(
         after_help = "Examples:\n  licencify report\n  licencify report --output project.spdx\n  licencify report --creator-person \"Ada Lovelace\" --creator-organization \"Example\""

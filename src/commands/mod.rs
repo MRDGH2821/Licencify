@@ -12,6 +12,7 @@ mod list;
 mod report;
 mod scan;
 mod search;
+mod sync;
 mod update;
 
 pub use add::cmd_add;
@@ -27,4 +28,5 @@ pub use list::cmd_list;
 pub use report::cmd_report;
 pub use scan::cmd_scan;
 pub use search::cmd_search;
+pub use sync::cmd_sync;
 pub use update::cmd_update;

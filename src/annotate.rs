@@ -156,6 +156,30 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
             Err(message) => errors.push(format!("LICENSES/{id}.txt: {message}")),
         }
     }
+    let pending: Vec<(String, String)> = changes
+        .iter()
+        .filter(|change| !change.remove && is_reuse_toml(&change.rel))
+        .map(|change| (change.rel.clone(), change.contents.clone()))
+        .collect();
+    let synced = crate::sync::plan_updates(&root, &pending);
+    changes.retain(|change| !synced.blocked.iter().any(|rel| rel == &change.rel));
+    for update in synced.updates {
+        if let Some(change) = changes
+            .iter_mut()
+            .find(|change| change.rel == update.rel && !change.remove)
+        {
+            change.contents = update.contents;
+            change.summary = format!("{}; {}", change.summary, update.summary);
+        } else {
+            changes.push(Change {
+                rel: update.rel,
+                contents: update.contents,
+                summary: update.summary,
+                remove: false,
+            });
+        }
+    }
+    errors.extend(synced.errors);
     if let Err(message) = attach_dep5(&root, &mut changes) {
         eprintln!("{message}");
         anyhow::bail!(message);
