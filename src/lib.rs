@@ -158,6 +158,8 @@ pub fn main() -> anyhow::Result<()> {
             copyright,
             style,
             override_reuse,
+            augment,
+            replace,
             dry_run,
             yes,
         } => commands::cmd_annotate(
@@ -168,6 +170,8 @@ pub fn main() -> anyhow::Result<()> {
             copyright,
             style,
             override_reuse,
+            augment,
+            replace,
             dry_run,
             yes,
         ),

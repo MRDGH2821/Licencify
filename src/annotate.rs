@@ -16,8 +16,17 @@ pub(crate) struct Request {
     pub copyright: Option<String>,
     pub style: AnnotateStyle,
     pub override_reuse: bool,
+    pub augment: bool,
+    pub replace: bool,
     pub dry_run: bool,
     pub yes: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NoticeMode {
+    Add,
+    Augment,
+    Replace,
 }
 
 enum Comment {
@@ -72,6 +81,15 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
         format!("{year} {author}")
     };
     let explicit_copyright = explicit_copyright.is_some();
+    let mode = if request.augment && request.replace {
+        return Err(usage("Pass either --augment or --replace."));
+    } else if request.replace {
+        NoticeMode::Replace
+    } else if request.augment {
+        NoticeMode::Augment
+    } else {
+        NoticeMode::Add
+    };
     let root = crate::config::Config::project_root()?.canonicalize()?;
     let cwd = std::env::current_dir()
         .context("could not determine the current directory")?
@@ -99,6 +117,7 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
             &copyright,
             &expression,
             explicit_copyright,
+            mode,
         ) {
             Ok(FilePlan::Write(change)) => changes.push(change),
             Ok(FilePlan::Skip) => {}
@@ -113,6 +132,7 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
             &copyright,
             &expression,
             request.override_reuse,
+            mode,
         ) {
             Ok(Some(change)) => changes.push(change),
             Ok(None) => {}
@@ -310,6 +330,7 @@ fn plan_file(
     copyright: &str,
     licence: &str,
     explicit_copyright: bool,
+    mode: NoticeMode,
 ) -> std::result::Result<FilePlan, String> {
     if style == AnnotateStyle::ReuseToml {
         return Ok(FilePlan::Reuse);
@@ -340,10 +361,11 @@ fn plan_file(
             copyright,
             licence,
             explicit_copyright,
+            mode,
             "add header",
         );
     }
-    plan_sidecar(rel, path, copyright, licence, explicit_copyright)
+    plan_sidecar(rel, path, copyright, licence, explicit_copyright, mode)
 }
 
 fn plan_notices(
@@ -353,6 +375,7 @@ fn plan_notices(
     copyright: &str,
     licence: &str,
     explicit_copyright: bool,
+    mode: NoticeMode,
     empty_summary: &str,
 ) -> std::result::Result<FilePlan, String> {
     let (copyrights, licences) = notices(text);
@@ -365,37 +388,131 @@ fn plan_notices(
             summary: empty_summary.to_string(),
         }));
     }
-    if !copyrights.is_empty() && has_licence {
-        return Ok(FilePlan::Skip);
+    if mode == NoticeMode::Replace {
+        return plan_replace(rel, text, comment, copyright, licence, explicit_copyright);
     }
-    if !copyrights.is_empty() && licences.is_empty() {
-        let line = format_line(comment, &format!("SPDX-License-Identifier: {licence}"));
-        let index = last_tag_line(text, "SPDX-FileCopyrightText")
-            .ok_or_else(|| format!("could not find a copyright line in `{rel}`"))?;
-        return Ok(FilePlan::Write(Change {
-            rel: rel.to_string(),
-            contents: splice_line(text, index, &line, false),
-            summary: "add licence".to_string(),
-        }));
-    }
-    if copyrights.is_empty() && !licences.is_empty() {
+    if copyrights.is_empty() {
         if !explicit_copyright {
             return Err(format!(
                 "copyright holder required for `{rel}`; pass --copyright"
             ));
         }
-        let line = format_line(comment, &format!("SPDX-FileCopyrightText: {copyright}"));
         let index = first_tag_line(text, "SPDX-License-Identifier")
             .ok_or_else(|| format!("could not find a licence line in `{rel}`"))?;
+        let copy_line = format_line(comment, &format!("SPDX-FileCopyrightText: {copyright}"));
+        let mut contents = splice_line(text, index, &copy_line, true);
+        let mut summary = "add copyright".to_string();
+        if !has_licence && mode == NoticeMode::Augment {
+            let licence_line = format_line(comment, &format!("SPDX-License-Identifier: {licence}"));
+            contents = splice_line(&contents, index + 1, &licence_line, false);
+            summary = format!("add copyright; add licence \"{licence}\"");
+        }
         return Ok(FilePlan::Write(Change {
             rel: rel.to_string(),
-            contents: splice_line(text, index, &line, true),
-            summary: "add copyright".to_string(),
+            contents,
+            summary,
+        }));
+    }
+    if has_licence {
+        return Ok(FilePlan::Skip);
+    }
+    if licences.is_empty() || mode == NoticeMode::Augment {
+        let anchor_tag = if licences.is_empty() {
+            "SPDX-FileCopyrightText"
+        } else {
+            "SPDX-License-Identifier"
+        };
+        let line = format_line(comment, &format!("SPDX-License-Identifier: {licence}"));
+        let index = last_tag_line(text, anchor_tag)
+            .ok_or_else(|| format!("could not find an SPDX line in `{rel}`"))?;
+        return Ok(FilePlan::Write(Change {
+            rel: rel.to_string(),
+            contents: splice_line(text, index, &line, false),
+            summary: format!("add licence \"{licence}\""),
         }));
     }
     Err(format!(
         "existing SPDX metadata in `{rel}` conflicts; use --augment or --replace"
     ))
+}
+
+fn plan_replace(
+    rel: &str,
+    text: &str,
+    comment: &Comment,
+    copyright: &str,
+    licence: &str,
+    explicit_copyright: bool,
+) -> std::result::Result<FilePlan, String> {
+    let (copyrights, licences) = notices(text);
+    if copyrights.is_empty() && !explicit_copyright {
+        return Err(format!(
+            "copyright holder required for `{rel}`; pass --copyright"
+        ));
+    }
+    if copyrights == [copyright.to_string()] && licences == [licence.to_string()] {
+        return Ok(FilePlan::Skip);
+    }
+    Ok(FilePlan::Write(Change {
+        rel: rel.to_string(),
+        contents: replace_notice_lines(text, comment, copyright, licence),
+        summary: format!(
+            "replace copyright {} with \"{copyright}\"; replace licence {} with \"{licence}\"",
+            quoted(&copyrights),
+            quoted(&licences)
+        ),
+    }))
+}
+
+fn replace_notice_lines(text: &str, comment: &Comment, copyright: &str, licence: &str) -> String {
+    let trailing = text.ends_with('\n') || text.is_empty();
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let mut inside = false;
+    let mut drop_at = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        if line.contains("SPDX-SnippetBegin") {
+            inside = true;
+            continue;
+        }
+        if line.contains("SPDX-SnippetEnd") {
+            inside = false;
+            continue;
+        }
+        if inside {
+            continue;
+        }
+        if tag_value(line, "SPDX-FileCopyrightText").is_some()
+            || tag_value(line, "SPDX-License-Identifier").is_some()
+        {
+            drop_at.push(index);
+        }
+    }
+    let insert_at = drop_at.first().copied().unwrap_or(0);
+    for index in drop_at.into_iter().rev() {
+        lines.remove(index);
+    }
+    for (offset, line) in render_header(comment, copyright, licence)
+        .into_iter()
+        .enumerate()
+    {
+        lines.insert(insert_at + offset, line);
+    }
+    let mut out = lines.join("\n");
+    if trailing {
+        out.push('\n');
+    }
+    out
+}
+
+fn quoted(values: &[String]) -> String {
+    if values.is_empty() {
+        return "none".to_string();
+    }
+    values
+        .iter()
+        .map(|value| format!("\"{value}\""))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn last_tag_line(text: &str, tag: &str) -> Option<usize> {
@@ -446,6 +563,7 @@ fn plan_sidecar(
     copyright: &str,
     licence: &str,
     explicit_copyright: bool,
+    mode: NoticeMode,
 ) -> std::result::Result<FilePlan, String> {
     let sidecar_rel = format!("{rel}.license");
     let sidecar = sidecar_path(path);
@@ -461,6 +579,7 @@ fn plan_sidecar(
         copyright,
         licence,
         explicit_copyright,
+        mode,
         "add .license file",
     )
 }
@@ -592,6 +711,7 @@ fn plan_reuse_toml(
     copyright: &str,
     licence: &str,
     override_reuse: bool,
+    mode: NoticeMode,
 ) -> std::result::Result<Option<Change>, String> {
     let path = root.join("REUSE.toml");
     let mut doc = if path.is_file() {
@@ -607,20 +727,34 @@ fn plan_reuse_toml(
     if doc.get("version").is_none() {
         doc.insert("version", toml_edit::value(1_i64));
     }
-    let mut changed = false;
+    let mut added = false;
+    let mut details = Vec::new();
     for rel in paths {
-        if upsert_annotation(&mut doc, rel, copyright, licence, override_reuse)? {
-            changed = true;
+        match upsert_annotation(&mut doc, rel, copyright, licence, override_reuse, mode)? {
+            Upsert::Unchanged => {}
+            Upsert::Added => added = true,
+            Upsert::Detail(summary) => details.push(summary),
         }
     }
-    if !changed {
+    if !added && details.is_empty() {
         return Ok(None);
     }
+    let mut parts = Vec::new();
+    if added {
+        parts.push("update REUSE.toml".to_string());
+    }
+    parts.extend(details);
     Ok(Some(Change {
         rel: "REUSE.toml".to_string(),
         contents: ensure_spdx_header(&doc.to_string(), copyright, licence),
-        summary: "update REUSE.toml".to_string(),
+        summary: parts.join("; "),
     }))
+}
+
+enum Upsert {
+    Unchanged,
+    Added,
+    Detail(String),
 }
 
 fn ensure_spdx_header(body: &str, copyright: &str, licence: &str) -> String {
@@ -640,7 +774,8 @@ fn upsert_annotation(
     copyright: &str,
     licence: &str,
     override_reuse: bool,
-) -> std::result::Result<bool, String> {
+    mode: NoticeMode,
+) -> std::result::Result<Upsert, String> {
     let precedence = if override_reuse {
         "override"
     } else {
@@ -660,15 +795,38 @@ fn upsert_annotation(
         if !annotation_paths(table).iter().any(|path| path == rel) {
             continue;
         }
-        let same = spdx_values(table, "SPDX-FileCopyrightText") == [copyright.to_string()]
-            && spdx_values(table, "SPDX-License-Identifier") == [licence.to_string()]
-            && table
-                .get("precedence")
-                .and_then(toml_edit::Item::as_str)
-                .unwrap_or("closest")
-                == precedence;
+        let old_copy = spdx_values(table, "SPDX-FileCopyrightText");
+        let old_licence = spdx_values(table, "SPDX-License-Identifier");
+        let old_precedence = table
+            .get("precedence")
+            .and_then(toml_edit::Item::as_str)
+            .unwrap_or("closest");
+        let same = old_copy == [copyright.to_string()]
+            && old_licence == [licence.to_string()]
+            && old_precedence == precedence;
         if same {
-            return Ok(false);
+            return Ok(Upsert::Unchanged);
+        }
+        if mode == NoticeMode::Replace {
+            table.insert("SPDX-FileCopyrightText", toml_edit::value(copyright));
+            table.insert("SPDX-License-Identifier", toml_edit::value(licence));
+            if override_reuse {
+                table.insert("precedence", toml_edit::value("override"));
+            }
+            return Ok(Upsert::Detail(format!(
+                "replace `{rel}` copyright {} with \"{copyright}\"; replace licence {} with \"{licence}\"",
+                quoted(&old_copy),
+                quoted(&old_licence)
+            )));
+        }
+        if mode == NoticeMode::Augment {
+            if old_licence.iter().any(|item| item == licence) {
+                return Ok(Upsert::Unchanged);
+            }
+            append_licence(table, licence);
+            return Ok(Upsert::Detail(format!(
+                "add licence \"{licence}\" to `{rel}`"
+            )));
         }
         return Err(format!(
             "REUSE.toml annotation for `{rel}` conflicts; use --augment or --replace"
@@ -682,7 +840,19 @@ fn upsert_annotation(
     table.insert("SPDX-FileCopyrightText", toml_edit::value(copyright));
     table.insert("SPDX-License-Identifier", toml_edit::value(licence));
     array.push(table);
-    Ok(true)
+    Ok(Upsert::Added)
+}
+
+fn append_licence(table: &mut toml_edit::Table, licence: &str) {
+    let mut array = toml_edit::Array::new();
+    for value in spdx_values(table, "SPDX-License-Identifier") {
+        array.push(value);
+    }
+    array.push(licence);
+    table.insert(
+        "SPDX-License-Identifier",
+        toml_edit::Item::Value(toml_edit::Value::Array(array)),
+    );
 }
 
 fn annotation_paths(table: &toml_edit::Table) -> Vec<String> {

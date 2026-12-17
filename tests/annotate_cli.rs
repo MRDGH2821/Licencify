@@ -550,3 +550,120 @@ fn annotate_previews_changes_and_accepts_git_author_explicitly() {
         "{body}"
     );
 }
+
+#[test]
+fn annotate_augments_or_replaces_a_conflicting_header() {
+    let project = Project::git();
+    let original = "\
+// SPDX-FileCopyrightText: 2020 Old Holder
+// SPDX-License-Identifier: Apache-2.0
+
+fn foo() {}
+";
+    write(&project.root, "src/foo.rs", original);
+    let conflict = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&conflict), 1, "{}", text(&conflict.stdout));
+    assert!(
+        text(&conflict.stderr).contains("--augment"),
+        "{}",
+        text(&conflict.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/foo.rs")).unwrap(),
+        original
+    );
+
+    let augmented = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--augment",
+        "--yes",
+    ]);
+    assert_eq!(code(&augmented), 0, "{}", text(&augmented.stderr));
+    let body = fs::read_to_string(project.root.join("src/foo.rs")).unwrap();
+    assert!(body.contains("2020 Old Holder"), "{body}");
+    assert!(body.contains("Apache-2.0"), "{body}");
+    assert!(body.contains("SPDX-License-Identifier: MIT\n"), "{body}");
+    assert!(!body.contains("Ada Lovelace"), "{body}");
+    assert_eq!(body.matches("SPDX-License-Identifier: MIT").count(), 1);
+
+    let preview = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--replace",
+        "--dry-run",
+    ]);
+    assert_eq!(code(&preview), 0, "{}", text(&preview.stderr));
+    let stdout = text(&preview.stdout);
+    assert!(stdout.contains("2020 Old Holder"), "{stdout}");
+    assert!(stdout.contains("Apache-2.0"), "{stdout}");
+    assert!(stdout.contains("2026 Ada Lovelace"), "{stdout}");
+    assert!(stdout.contains("MIT"), "{stdout}");
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/foo.rs")).unwrap(),
+        body
+    );
+
+    let replaced = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--replace",
+        "--yes",
+    ]);
+    assert_eq!(code(&replaced), 0, "{}", text(&replaced.stderr));
+    let body = fs::read_to_string(project.root.join("src/foo.rs")).unwrap();
+    assert!(
+        body.contains("SPDX-FileCopyrightText: 2026 Ada Lovelace\n"),
+        "{body}"
+    );
+    assert!(body.contains("SPDX-License-Identifier: MIT\n"), "{body}");
+    assert!(!body.contains("Apache-2.0"), "{body}");
+    assert!(!body.contains("2020 Old Holder"), "{body}");
+    assert!(body.contains("fn foo() {}"), "{body}");
+
+    let again = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--replace",
+        "--yes",
+    ]);
+    assert_eq!(code(&again), 0, "{}", text(&again.stderr));
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/foo.rs")).unwrap(),
+        body
+    );
+}
