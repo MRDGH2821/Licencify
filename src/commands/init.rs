@@ -68,7 +68,7 @@ pub fn cmd_init(
     ensure_shared_config(&*fs, &config_path, dry_run)?;
 
     let config = Config::load_effective()?;
-    let selection = licence_selection(&config, &*fs, &config_path);
+    let selection = licence_selection(&config, &*fs, &annotation_source(&config_path)?);
     warn_conflicts(&*fs, &selection, &paths);
     if selection.ids.is_empty() {
         offer_reuse_sync(dry_run, yes)?;
@@ -393,9 +393,15 @@ pub(crate) struct ProjectLicences {
     pub single: bool,
 }
 
+fn annotation_source(fallback: &Path) -> Result<PathBuf> {
+    let root = Config::project_root()?;
+    let (shared, _) = crate::nested_config::root_config_paths(&root)?;
+    Ok(shared.unwrap_or_else(|| fallback.to_path_buf()))
+}
+
 pub(crate) fn project_licences() -> Result<ProjectLicences> {
     let config = Config::load_effective()?;
-    let path = Config::project_path()?;
+    let path = annotation_source(&Config::project_path()?)?;
     let selection = licence_selection(&config, &*global_fs(), &path);
     let single = selection.single();
     Ok(ProjectLicences {

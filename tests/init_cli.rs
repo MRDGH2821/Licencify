@@ -604,3 +604,22 @@ fn init_ignores_legacy_subdir_scan_and_additional_licence_keys() {
         "[[subdirs]] is not an active field"
     );
 }
+
+#[test]
+fn init_reads_defaults_and_annotations_from_a_root_config_name() {
+    let project = Project::new();
+    project.write("src/lib.rs", "fn demo() {}\n");
+    project.write(
+        "licencify.toml",
+        "version = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n\n[[annotations]]\npath = \"src/lib.rs\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"Apache-2.0\"\n",
+    );
+
+    let output = project.run(&["init", "--yes"]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(project.root.join("LICENSES/MIT.txt").exists());
+    assert!(project.root.join("LICENSES/Apache-2.0.txt").exists());
+    assert!(!project.root.join(".config/licencify/config.toml").exists());
+    let mit = fs::read_to_string(project.root.join("LICENSES/MIT.txt")).unwrap();
+    assert!(mit.contains("Ada Lovelace"), "{mit}");
+}

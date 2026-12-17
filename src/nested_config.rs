@@ -970,6 +970,10 @@ fn is_real_dir(path: &Path) -> bool {
     }
 }
 
+pub(crate) fn root_config_paths(root: &Path) -> Result<(Option<PathBuf>, Option<PathBuf>)> {
+    root_pair(root)
+}
+
 fn root_pair(root: &Path) -> Result<(Option<PathBuf>, Option<PathBuf>)> {
     if let Some(home) = std::env::var_os("PRJ_CONFIG_HOME") {
         let (standard_shared, standard_local) = files_in(root)?;

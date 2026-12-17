@@ -429,6 +429,36 @@ fn licence_add_failed_write_leaves_the_existing_file_intact() {
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
 }
 
+#[test]
+fn licence_add_uses_the_author_from_every_nested_config_name() {
+    for rel in [
+        "licencify.toml",
+        ".licencify.toml",
+        ".config/licencify.toml",
+        ".config/.licencify.toml",
+        ".config/licencify/config.toml",
+    ] {
+        let project = Project::new();
+        let path = project.root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "version = 1\nlicencify-version = 1\n\n[default]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n",
+        )
+        .unwrap();
+
+        let output = project.run(&["licence", "add", "proprietary", "--yes"]);
+
+        assert_eq!(code(&output), 0, "{rel}: {}", text(&output.stderr));
+        let licence =
+            fs::read_to_string(project.root.join("LICENSES/LicenseRef-Proprietary.txt")).unwrap();
+        assert!(
+            licence.contains("Ada Lovelace"),
+            "{rel} did not supply the author:\n{licence}"
+        );
+    }
+}
+
 struct DirMode {
     dir: PathBuf,
 }

@@ -617,6 +617,7 @@ impl Config {
         Ok((merge(merge(global, shared), local), root.to_path_buf()))
     }
 
+    #[cfg(test)]
     fn resolve_from_dir(global_path: &Path, dir: &Path) -> Result<(Self, Vec<FieldSource>)> {
         let global = Self::read_config(global_path, true)?.unwrap_or_default();
         let shared = Self::read_config(&dir.join("config.toml"), false)?.unwrap_or_default();
@@ -627,11 +628,21 @@ impl Config {
     pub fn load_effective() -> Result<Self> {
         let root = Self::project_root()?;
         let cwd = std::env::current_dir().context("Could not determine current directory")?;
-        for warning in child_config_warnings(&root, &cwd, &Self::project_path()?) {
+        let (shared_path, local_path) = crate::nested_config::root_config_paths(&root)?;
+        let anchor = shared_path.clone().unwrap_or(Self::project_path()?);
+        for warning in child_config_warnings(&root, &cwd, &anchor) {
             emit_diagnostic(&warning);
         }
-        let (config, sources) =
-            Self::resolve_from_dir(&Self::global_path()?, &Self::project_config_dir()?)?;
+        let global = Self::read_config(&Self::global_path()?, true)?.unwrap_or_default();
+        let shared = match &shared_path {
+            Some(path) => Self::read_config(path, false)?.unwrap_or_default(),
+            None => Self::default(),
+        };
+        let local = match &local_path {
+            Some(path) => Self::read_config(path, false)?.unwrap_or_default(),
+            None => Self::default(),
+        };
+        let (config, sources) = resolve_layers(&global, &shared, &local)?;
         if cli_context().verbose {
             for line in format_setting_sources(&sources) {
                 eprintln!("setting {line}");
