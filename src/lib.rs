@@ -54,7 +54,10 @@ pub fn main() -> anyhow::Result<()> {
         | Commands::Apply { yes, .. }
         | Commands::Annotate { yes, .. }
         | Commands::Sync { yes, .. }
-        | Commands::Init { yes, .. } => *yes,
+        | Commands::Init { yes, .. }
+        | Commands::Readme {
+            action: cli::ReadmeAction::Update { yes, .. },
+        } => *yes,
         _ => false,
     };
     config::set_cli_context(config::CliContext {
@@ -167,6 +170,12 @@ pub fn main() -> anyhow::Result<()> {
         ),
         Commands::Cache { action } => commands::cmd_cache(action),
         Commands::Check { paths } => commands::cmd_check(paths),
+        Commands::Readme { action } => match action {
+            cli::ReadmeAction::Check { path } => commands::cmd_readme_check(path),
+            cli::ReadmeAction::Update { path, dry_run, yes } => {
+                commands::cmd_readme_update(path, dry_run, yes)
+            }
+        },
         Commands::Annotate {
             paths,
             licence,

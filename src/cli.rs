@@ -136,6 +136,15 @@ pub enum Commands {
         no_update_readme: bool,
     },
 
+    /// Check or update the Markdown README licence section
+    #[command(
+        after_help = "Examples:\n  licencify readme check\n  licencify readme check README.md --json\n  licencify readme update --dry-run\n  licencify readme update --yes"
+    )]
+    Readme {
+        #[command(subcommand)]
+        action: ReadmeAction,
+    },
+
     /// Create the shared project config and licence files
     #[command(
         after_help = "Examples:\n  licencify init\n  licencify init src --update-manifest\n  licencify init --update-readme --yes\n  licencify init --dry-run"
@@ -411,6 +420,31 @@ pub enum Commands {
     Config {
         #[command(subcommand)]
         action: ConfigAction,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone, PartialEq, Eq)]
+pub enum ReadmeAction {
+    /// Report whether the README licence section is out of date
+    Check {
+        /// README to check. Omit to use the Markdown README in the project root.
+        #[arg(value_name = "PATH")]
+        path: Option<PathBuf>,
+    },
+
+    /// Update the managed licence section
+    Update {
+        /// README to update. Omit to use the Markdown README in the project root.
+        #[arg(value_name = "PATH")]
+        path: Option<PathBuf>,
+
+        /// Show the planned change and do not write the file
+        #[arg(short = 'n', long)]
+        dry_run: bool,
+
+        /// Apply the change without prompting
+        #[arg(short = 'y', short_alias = 'Y', long)]
+        yes: bool,
     },
 }
 

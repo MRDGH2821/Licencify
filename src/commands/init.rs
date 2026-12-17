@@ -31,7 +31,7 @@ pub fn cmd_init(
         write_root_file(&config, &*fs, &selection.ids[0], &bodies, dry_run)?;
     }
     if crate::readme::readme_updates_enabled(update_readme, config.default.update_readme) {
-        update_single_readme(&config, &*fs, &selection, dry_run)?;
+        super::readme_cmd::cmd_readme_update(None, dry_run, true)?;
     }
     if update_manifest.unwrap_or(config.default.update_manifest.unwrap_or(false)) {
         update_package_manifests(&selection, dry_run)?;
@@ -330,26 +330,20 @@ fn write_root_file(
     Ok(())
 }
 
-fn update_single_readme(
-    config: &Config,
-    fs: &dyn crate::fs::Fs,
-    selection: &Selection,
-    dry_run: bool,
-) -> Result<()> {
-    if !selection.single() {
-        return Ok(());
-    }
-    let Some(readme) = crate::readme::find_readme(fs) else {
-        return Ok(());
-    };
-    if dry_run {
-        println!("Would update {readme}");
-        return Ok(());
-    }
-    let link = crate::commands::generate::detect_primary(fs)?
-        .unwrap_or_else(|| PathBuf::from(LicenceName::resolve(config.basename_setting()).as_str()));
-    crate::readme::report_readme(crate::readme::update_readme(&selection.ids[0], &link));
-    Ok(())
+pub(crate) struct ProjectLicences {
+    pub ids: Vec<String>,
+    pub single: bool,
+}
+
+pub(crate) fn project_licences() -> Result<ProjectLicences> {
+    let config = Config::load_effective(None)?;
+    let path = Config::project_path()?;
+    let selection = licence_selection(&config, &*global_fs(), &path);
+    let single = selection.single();
+    Ok(ProjectLicences {
+        ids: selection.ids,
+        single,
+    })
 }
 
 fn warn_conflicts(fs: &dyn crate::fs::Fs, selection: &Selection, paths: &[PathBuf]) {
