@@ -12,7 +12,7 @@ licencify check --json
 
 ## What the check includes
 
-The check honours ignore rules from Git, Mercurial, Fossil, Jujutsu, and Pijul. Root-relative `ignore-patterns` also exclude matches, and a negated pattern cannot bring a version-control ignore back into the check. If a required ignore rule cannot be read, the command fails instead of reporting a clean project.
+The check honours ignore rules from Git, Mercurial, Fossil, Jujutsu, and Pijul. Root-relative `ignore-patterns` also exclude matches, and a negated pattern cannot bring a version-control ignore back into the check. If a required ignore rule cannot be read, the command fails. It does not report a clean project.
 
 Existing `SPDX-SnippetBegin` and `SPDX-SnippetEnd` blocks are read and validated. `annotate` does not create or edit those blocks. An explicit path that an ignore rule excludes is skipped, and the output says why.
 
