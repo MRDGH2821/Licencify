@@ -16,6 +16,9 @@ jobs:
         run: cargo audit
   build:
     continue-on-error: false
+    env:
+      LICENCIFY_RELEASE_BUILD: "1"
+      LICENCIFY_RELEASE_TAG: ${{ github.ref_name }}
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -206,6 +209,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - name: Verify committed JSON Schema
+        run: cargo test --test config_schema
       - name: Download All Artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

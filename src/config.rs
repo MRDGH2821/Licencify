@@ -885,8 +885,7 @@ fn write_saved_selection(
 }
 
 impl Config {
-    pub const SCHEMA_URL: &'static str =
-        "https://raw.githubusercontent.com/MRDGH2821/Licencify/main/schema/config.json";
+    pub const SCHEMA_URL: &'static str = env!("LICENCIFY_SCHEMA_URL");
 
     pub fn global_path() -> Result<PathBuf> {
         let dir = std::env::var_os("XDG_CONFIG_HOME")
