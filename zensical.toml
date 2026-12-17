@@ -1,5 +1,13 @@
 [project]
 docs_dir = "docs/src"
+nav = [
+  { "Home" = "index.md" },
+  { "Tutorials" = [
+    { "Install" = "tutorial/install.md" },
+    { "Quick start" = "tutorial/quickstart.md" },
+    { "Confirm a release" = "tutorial/verify-release.md" }
+  ] }
+]
 site_name = "Licencify"
 site_url = "https://mrdgh2821.github.io/Licencify/"
 
