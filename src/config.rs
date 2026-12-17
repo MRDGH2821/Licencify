@@ -411,9 +411,9 @@ impl Config {
                 root.canonicalize().context("Could not resolve PRJ_ROOT")
             })
             .transpose()?;
-        let (git_root, config_root) = if explicit_root.is_some() {
+        let (vcs_root, config_root) = if explicit_root.is_some() {
             (None, None)
-        } else if let Some(root) = Self::git_worktree_root(&cwd) {
+        } else if let Some(root) = Self::vcs_root(&cwd) {
             (Some(root), None)
         } else {
             let mut found = None;
@@ -430,7 +430,22 @@ impl Config {
         } else {
             cwd
         };
-        Self::select_project_root(&cwd, explicit_root, git_root, config_root)
+        Self::select_project_root(&cwd, explicit_root, vcs_root, config_root)
+    }
+
+    fn vcs_root(cwd: &Path) -> Option<PathBuf> {
+        cwd.ancestors()
+            .find(|dir| Self::is_vcs_marker(dir))
+            .map(Path::to_path_buf)
+            .or_else(|| Self::git_worktree_root(cwd))
+    }
+
+    fn is_vcs_marker(dir: &Path) -> bool {
+        dir.join(".git").exists()
+            || dir.join(".hg").is_dir()
+            || dir.join(".jj").is_dir()
+            || dir.join(".fossil-settings").is_dir()
+            || dir.join(".pijul").exists()
     }
 
     fn git_worktree_root(cwd: &Path) -> Option<PathBuf> {
@@ -450,7 +465,7 @@ impl Config {
     fn select_project_root(
         cwd: &Path,
         explicit_root: Option<PathBuf>,
-        git_root: Option<PathBuf>,
+        vcs_root: Option<PathBuf>,
         config_root: Option<PathBuf>,
     ) -> Result<PathBuf> {
         if let Some(root) = explicit_root {
@@ -461,7 +476,7 @@ impl Config {
             );
             return Ok(root);
         }
-        Ok(git_root
+        Ok(vcs_root
             .or(config_root)
             .unwrap_or_else(|| cwd.to_path_buf()))
     }
@@ -725,6 +740,51 @@ mod tests {
         assert!(
             Config::select_project_root(cwd, Some(PathBuf::from("relative")), None, None,).is_err()
         );
+    }
+
+    #[test]
+    fn vcs_root_prefers_the_nearest_marker() {
+        let parent = std::env::temp_dir().join(format!(
+            "licencify-vcs-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let root = parent.join("repo");
+        let nested = root.join("src/mod");
+        std::fs::create_dir_all(&nested).unwrap();
+        let outside = parent.join("plain/nested");
+        std::fs::create_dir_all(&outside).unwrap();
+
+        assert_eq!(
+            Config::vcs_root(&outside),
+            Config::git_worktree_root(&outside)
+        );
+
+        for marker in [".hg", ".jj", ".fossil-settings"] {
+            let path = root.join(marker);
+            std::fs::create_dir_all(&path).unwrap();
+            assert_eq!(
+                Config::vcs_root(&nested).as_deref(),
+                Some(root.as_path()),
+                "{marker}"
+            );
+            std::fs::remove_dir_all(&path).unwrap();
+        }
+
+        std::fs::write(root.join(".pijul"), "pijul\n").unwrap();
+        assert_eq!(Config::vcs_root(&nested).as_deref(), Some(root.as_path()));
+        std::fs::remove_file(root.join(".pijul")).unwrap();
+
+        std::fs::write(root.join(".git"), "gitdir: /tmp/elsewhere\n").unwrap();
+        assert_eq!(Config::vcs_root(&nested).as_deref(), Some(root.as_path()));
+
+        std::fs::create_dir_all(nested.join(".hg")).unwrap();
+        assert_eq!(Config::vcs_root(&nested).as_deref(), Some(nested.as_path()));
+
+        std::fs::remove_dir_all(&parent).unwrap();
     }
 
     #[test]
