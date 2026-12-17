@@ -21,7 +21,8 @@ pub fn detect_primary(fs: &dyn crate::fs::Fs) -> anyhow::Result<Option<PathBuf>>
     Ok(primaries.into_iter().next())
 }
 
-/// Ask before mutating. `--yes` and a non-interactive stdin skip the prompt.
+/// Ask before mutating. `--yes` skips the prompt.
+/// A non-interactive stdin does not approve the change.
 /// An empty answer accepts when `default_yes` is set, and declines otherwise.
 pub fn confirm_proceed(yes: bool, prompt: &str, default_yes: bool) -> anyhow::Result<bool> {
     if yes {
@@ -36,7 +37,9 @@ pub fn confirm_proceed(yes: bool, prompt: &str, default_yes: bool) -> anyhow::Re
         )));
     }
     if !std::io::stdin().is_terminal() {
-        return Ok(true);
+        return Err(crate::runtime::usage(format!(
+            "Refusing to prompt. Re-run with --yes to confirm: {prompt}"
+        )));
     }
     eprint!("{prompt}");
     std::io::stderr().flush()?;

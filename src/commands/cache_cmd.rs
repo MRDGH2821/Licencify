@@ -82,12 +82,12 @@ fn cmd_cache_clear(yes: bool, dry_run: bool) -> anyhow::Result<()> {
         }
         return Ok(());
     }
-    if crate::config::invocation().no_input && !yes {
+    if !yes && (crate::config::invocation().no_input || !std::io::stdin().is_terminal()) {
         return Err(crate::runtime::usage(
             "Cache clear requires confirmation; pass --yes or use --dry-run".to_string(),
         ));
     }
-    if !yes && std::io::stdin().is_terminal() {
+    if !yes {
         print!("Clear {}? [y/N] ", dir.display());
         std::io::stdout().flush().ok();
         let mut answer = String::new();

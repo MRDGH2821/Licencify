@@ -880,6 +880,30 @@ fn versioned_config(body: &str) -> String {
 }
 
 #[test]
+fn sync_without_yes_does_not_write_when_stdin_is_not_a_terminal() {
+    let project = Project::git();
+    write(&project.root, "src/bar.rs", "fn bar() {}\n");
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+    write(
+        &project.root,
+        "licencify.toml",
+        &versioned_config(
+            "[[annotations]]\npath = \"src/bar.rs\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"MIT\"\n",
+        ),
+    );
+
+    let output = project.run(&["sync"]);
+
+    assert_eq!(code(&output), 2, "{}", text(&output.stderr));
+    assert!(
+        text(&output.stderr).contains("--yes"),
+        "{}",
+        text(&output.stderr)
+    );
+    assert!(!project.root.join("REUSE.toml").exists());
+}
+
+#[test]
 fn sync_copies_annotations_and_annotate_offers_the_same_preview() {
     let project = Project::git();
     write(&project.root, "src/foo.rs", "fn foo() {}\n");

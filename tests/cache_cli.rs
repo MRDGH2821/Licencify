@@ -422,8 +422,20 @@ fn cache_clear_removes_only_spdx_cache_directory() {
     let sibling_file = licencify_parent.join("unrelated_config.toml");
     fs::write(&sibling_file, "key = 'value'").unwrap();
 
+    let refused = env.run(&["cache", "clear"], None);
+    assert_eq!(refused.status.code(), Some(2), "{}", stderr_text(&refused));
+    assert!(
+        stderr_text(&refused).contains("--yes"),
+        "{}",
+        stderr_text(&refused)
+    );
+    assert!(
+        spdx_dir.exists(),
+        "cache clear without confirmation must keep the cache"
+    );
+
     // Run cache clear
-    let out = env.run(&["cache", "clear"], None);
+    let out = env.run(&["cache", "clear", "--yes"], None);
     assert!(out.status.success(), "{}", stderr_text(&out));
     let text = stdout_text(&out);
     assert!(text.contains("Cleared 2 cached SPDX responses from"));
