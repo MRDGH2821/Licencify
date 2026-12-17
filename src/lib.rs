@@ -53,7 +53,8 @@ pub fn main() -> anyhow::Result<()> {
         | Commands::Update { yes, .. }
         | Commands::Apply { yes, .. }
         | Commands::Annotate { yes, .. }
-        | Commands::Sync { yes, .. } => *yes,
+        | Commands::Sync { yes, .. }
+        | Commands::Init { yes, .. } => *yes,
         _ => false,
     };
     config::set_cli_context(config::CliContext {
@@ -93,7 +94,21 @@ pub fn main() -> anyhow::Result<()> {
             readme_override(update_readme, no_update_readme),
             no_file,
         ),
-        Commands::Init => commands::cmd_init(),
+        Commands::Init {
+            paths,
+            update_manifest,
+            no_update_manifest,
+            update_readme,
+            no_update_readme,
+            dry_run,
+            yes,
+        } => commands::cmd_init(
+            paths,
+            manifest_override(update_manifest, no_update_manifest),
+            readme_override(update_readme, no_update_readme),
+            dry_run,
+            yes,
+        ),
         Commands::List {
             osi_only,
             fsf_only,

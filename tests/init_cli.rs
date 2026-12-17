@@ -9,6 +9,7 @@ struct Project {
     parent: PathBuf,
     root: PathBuf,
     xdg: PathBuf,
+    cache: PathBuf,
 }
 
 impl Project {
@@ -23,8 +24,10 @@ impl Project {
         ));
         let root = parent.join("project");
         let xdg = parent.join("xdg");
+        let cache = parent.join("cache");
         fs::create_dir_all(&root).unwrap();
         fs::create_dir_all(&xdg).unwrap();
+        fs::create_dir_all(&cache).unwrap();
         let status = Command::new("git")
             .arg("init")
             .current_dir(&root)
@@ -33,7 +36,12 @@ impl Project {
             .status()
             .unwrap();
         assert!(status.success());
-        Self { parent, root, xdg }
+        Self {
+            parent,
+            root,
+            xdg,
+            cache,
+        }
     }
 
     fn init(&self) -> std::process::Output {
@@ -41,16 +49,35 @@ impl Project {
     }
 
     fn init_in(&self, dir: &Path) -> std::process::Output {
+        self.run_in(dir, &["init"])
+    }
+
+    fn run(&self, args: &[&str]) -> std::process::Output {
+        self.run_in(&self.root, args)
+    }
+
+    fn run_in(&self, dir: &Path, args: &[&str]) -> std::process::Output {
         Command::new(env!("CARGO_BIN_EXE_licencify"))
-            .arg("init")
+            .args(args)
             .current_dir(dir)
             .env("XDG_CONFIG_HOME", &self.xdg)
+            .env("XDG_CACHE_HOME", &self.cache)
             .env_remove("PRJ_ROOT")
             .env_remove("PRJ_CONFIG_HOME")
             .env_remove("GIT_DIR")
             .env_remove("GIT_WORK_TREE")
+            .env_remove("LICENCIFY_NO_INPUT")
+            .env_remove("LICENCIFY_SPDX_URL")
             .output()
             .unwrap()
+    }
+
+    fn write(&self, rel: &str, contents: &str) {
+        let path = self.root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, contents).unwrap();
     }
 }
 
@@ -170,6 +197,7 @@ fn init_respects_prj_config_home() {
         .arg("init")
         .current_dir(&project.root)
         .env("XDG_CONFIG_HOME", &project.xdg)
+        .env("XDG_CACHE_HOME", &project.cache)
         .env("PRJ_CONFIG_HOME", &custom_config_home)
         .env_remove("PRJ_ROOT")
         .env_remove("GIT_DIR")
@@ -215,5 +243,141 @@ fn init_from_subdirectory_creates_config_at_project_root() {
     assert!(
         !sub.join(".config/licencify/config.toml").exists(),
         "Child config must not be created"
+    );
+}
+
+fn mit_config() -> String {
+    format!(
+        "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\nbasename = \"LICENCE\"\n"
+    )
+}
+
+#[test]
+fn init_writes_one_licence_file_and_root_notice_without_touching_manifest_or_readme() {
+    let project = Project::new();
+    project.write(".config/licencify/config.toml", &mit_config());
+    project.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nlicense = \"Apache-2.0\"\n",
+    );
+    project.write("README.md", "# Hello\n\nHandwritten note.\n");
+    let readme_before = fs::read_to_string(project.root.join("README.md")).unwrap();
+    let cargo_before = fs::read_to_string(project.root.join("Cargo.toml")).unwrap();
+    let config_before =
+        fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap();
+
+    let output = project.init();
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert_eq!(
+        fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap(),
+        config_before
+    );
+    let licences = fs::read_to_string(project.root.join("LICENSES/MIT.txt")).unwrap();
+    assert!(
+        licences.contains("Permission is hereby granted"),
+        "{licences}"
+    );
+    assert!(licences.contains("2026"), "{licences}");
+    assert_eq!(
+        fs::read_to_string(project.root.join("LICENCE")).unwrap(),
+        licences
+    );
+    assert!(!project.root.join("LICENSE").exists());
+    assert_eq!(
+        fs::read_to_string(project.root.join("Cargo.toml")).unwrap(),
+        cargo_before
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("README.md")).unwrap(),
+        readme_before
+    );
+}
+
+#[test]
+fn init_dry_run_does_not_write_licence_files() {
+    let project = Project::new();
+    project.write(".config/licencify/config.toml", &mit_config());
+
+    let output = project.run(&["init", "--dry-run"]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let stdout = text(&output.stdout);
+    assert!(stdout.contains("Would write LICENSES/MIT.txt"), "{stdout}");
+    assert!(stdout.contains("Would write LICENCE"), "{stdout}");
+    assert!(!project.root.join("LICENSES/MIT.txt").exists());
+    assert!(!project.root.join("LICENCE").exists());
+}
+
+#[test]
+fn init_update_manifest_records_the_single_licence() {
+    let project = Project::new();
+    project.write(".config/licencify/config.toml", &mit_config());
+    project.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nlicense = \"Apache-2.0\"\n",
+    );
+    project.write(
+        "package.json",
+        "{\n  \"name\": \"demo\",\n  \"license\": \"Apache-2.0\"\n}\n",
+    );
+    project.write(
+        "pyproject.toml",
+        "[project]\nname = \"demo\"\nversion = \"0.1.0\"\nlicense = { text = \"Apache-2.0\" }\n",
+    );
+
+    let output = project.run(&["init", "--update-manifest", "--yes"]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let cargo = fs::read_to_string(project.root.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("license = \"MIT\""), "{cargo}");
+    let package = fs::read_to_string(project.root.join("package.json")).unwrap();
+    assert!(package.contains("\"license\": \"MIT\""), "{package}");
+    let python = fs::read_to_string(project.root.join("pyproject.toml")).unwrap();
+    assert!(python.contains("MIT"), "{python}");
+}
+
+#[test]
+fn init_no_update_manifest_overrides_config() {
+    let project = Project::new();
+    let mut config = mit_config();
+    config.push_str("update-manifest = true\n");
+    project.write(".config/licencify/config.toml", &config);
+    let original = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nlicense = \"Apache-2.0\"\n";
+    project.write("Cargo.toml", original);
+
+    let output = project.run(&["init", "--no-update-manifest"]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert_eq!(
+        fs::read_to_string(project.root.join("Cargo.toml")).unwrap(),
+        original
+    );
+}
+
+#[test]
+fn init_several_licences_skip_the_root_file_and_refuse_manifest_guesses() {
+    let project = Project::new();
+    project.write(
+        ".config/licencify/config.toml",
+        &format!(
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\nbasename = \"LICENCE\"\n"
+        ),
+    );
+    let original = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nlicense = \"ISC\"\n";
+    project.write("Cargo.toml", original);
+
+    let output = project.run(&["init", "--update-manifest", "--yes"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output.stderr));
+    assert!(text(&output.stderr).contains("refusing to guess"));
+    assert!(project.root.join("LICENSES/MIT.txt").exists());
+    assert!(project.root.join("LICENSES/Apache-2.0.txt").exists());
+    assert!(!project.root.join("LICENCE").exists());
+    assert!(!project.root.join("LICENSE").exists());
+    assert!(!project.root.join("COPYING").exists());
+    assert_eq!(
+        fs::read_to_string(project.root.join("Cargo.toml")).unwrap(),
+        original
     );
 }

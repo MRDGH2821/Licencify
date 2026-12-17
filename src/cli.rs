@@ -136,9 +136,39 @@ pub enum Commands {
         no_update_readme: bool,
     },
 
-    /// Create the shared project config
-    #[command(after_help = "Examples:\n  licencify init")]
-    Init,
+    /// Create the shared project config and licence files
+    #[command(
+        after_help = "Examples:\n  licencify init\n  licencify init src --update-manifest\n  licencify init --update-readme --yes\n  licencify init --dry-run"
+    )]
+    Init {
+        /// Files or directories to include. Omit to set up the whole project.
+        #[arg(value_name = "PATH")]
+        paths: Vec<PathBuf>,
+
+        /// Update package manifests
+        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "no_update_manifest")]
+        update_manifest: bool,
+
+        /// Leave package manifests unchanged, even when configuration enables updates
+        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "update_manifest")]
+        no_update_manifest: bool,
+
+        /// Add or refresh the README licence badge and section
+        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "no_update_readme")]
+        update_readme: bool,
+
+        /// Leave the README unchanged, even when configuration enables updates
+        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "update_readme")]
+        no_update_readme: bool,
+
+        /// Show the planned writes and do not change files
+        #[arg(short = 'n', long)]
+        dry_run: bool,
+
+        /// Apply the planned writes without prompting
+        #[arg(short = 'y', short_alias = 'Y', long)]
+        yes: bool,
+    },
 
     /// Check REUSE 3.3 compliance without writing files
     #[command(
