@@ -63,6 +63,15 @@ impl fmt::Display for LicenseFormat {
     }
 }
 
+/// Where `annotate` records copyright and licence metadata.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum AnnotateStyle {
+    /// Comment header when the file format supports one.
+    Auto,
+    /// SPDX comment header.
+    Header,
+}
+
 #[derive(Subcommand)]
 pub enum Commands {
     /// Discover licences and SPDX exceptions
@@ -135,6 +144,36 @@ pub enum Commands {
         /// Files or directories to check. Omit to check the whole project.
         #[arg(value_name = "PATH")]
         paths: Vec<PathBuf>,
+    },
+
+    /// Add copyright and licence metadata to covered files
+    #[command(
+        after_help = "Examples:\n  licencify annotate src/lib.rs --licence MIT --author \"Ada Lovelace\" --yes\n  licencify annotate --style header --licence Apache-2.0 --author \"Ada Lovelace\" --year 2026 --yes\n  licencify annotate src --licence MIT --author \"Ada Lovelace\" --yes"
+    )]
+    Annotate {
+        /// Files or directories to annotate. Omit to annotate every covered file.
+        #[arg(value_name = "PATH")]
+        paths: Vec<PathBuf>,
+
+        /// SPDX licence expression. Repeatable flags are rejected instead of guessing AND or OR.
+        #[arg(long = "licence", visible_alias = "license", action = clap::ArgAction::Append)]
+        licence: Vec<String>,
+
+        /// Copyright holder. Git user.name is used only after explicit acceptance.
+        #[arg(short, long)]
+        author: Option<String>,
+
+        /// Copyright year. Defaults to the current year.
+        #[arg(long)]
+        year: Option<String>,
+
+        /// Where to record the metadata.
+        #[arg(long, value_enum, default_value = "auto")]
+        style: AnnotateStyle,
+
+        /// Apply the planned writes without prompting.
+        #[arg(short = 'y', short_alias = 'Y', long)]
+        yes: bool,
     },
 
     /// Write an SPDX 2.3 tag-value report

@@ -1,10 +1,11 @@
 mod add;
+mod annotate;
 mod apply;
 mod cache_cmd;
 mod check;
 mod config_cmd;
 mod detect_cmd;
-mod generate;
+pub(crate) mod generate;
 mod init;
 mod licence_cmd;
 mod list;
@@ -14,6 +15,7 @@ mod search;
 mod update;
 
 pub use add::cmd_add;
+pub use annotate::cmd_annotate;
 pub use apply::cmd_apply;
 pub use cache_cmd::cmd_cache;
 pub use check::cmd_check;
