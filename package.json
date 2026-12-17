@@ -2,11 +2,8 @@
   "name": "licencify",
   "version": "0.2.0",
   "license": "MIT",
-  "scripts": {
-    "fmt": "oxfmt"
+  "engines": {
+    "bun": "^1.4.5"
   },
-  "devDependencies": {
-    "@types/bun": "^1.4.4",
-    "oxfmt": "0.77.0"
-  }
+  "engineStrict": true
 }

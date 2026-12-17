@@ -26,6 +26,7 @@ pub(crate) const CONFIG_KEYS: &[&str] = &[
     description = "Configuration file for licencify"
 )]
 #[serde(default)]
+#[derive(Default)]
 pub struct Config {
     #[schemars(description = "Default values for licence creation")]
     pub default: DefaultConfig,
@@ -858,17 +859,6 @@ fn write_saved_selection(
     fs.write(destination, &output)
         .with_context(|| format!("Failed to write config file: {}", destination.display()))?;
     Ok(true)
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            default: DefaultConfig::default(),
-            template: None,
-            subdirs: None,
-            scan: None,
-        }
-    }
 }
 
 impl Config {

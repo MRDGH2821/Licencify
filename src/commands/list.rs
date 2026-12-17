@@ -34,15 +34,15 @@ pub fn cmd_list(osi_only: bool, fsf_only: bool, limit: Option<usize>) -> anyhow:
         println!("{} {}{}", padded, license.name, flag_str);
         count += 1;
 
-        if let Some(max) = limit {
-            if count >= max {
-                println!(
-                    "\n... showing {} of {} total",
-                    count,
-                    prov.all_licenses().len()
-                );
-                break;
-            }
+        if let Some(max) = limit
+            && count >= max
+        {
+            println!(
+                "\n... showing {} of {} total",
+                count,
+                prov.all_licenses().len()
+            );
+            break;
         }
     }
 

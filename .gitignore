@@ -30,6 +30,7 @@ opencode.json
 .devenv
 .direnv
 .git
+.out/
 .pre-commit-config.yaml
 .svn
 .venv/
@@ -40,6 +41,7 @@ dist/
 megalinter-reports/
 node_modules/
 report/
+site/
 target/
 
 # Added by cargo

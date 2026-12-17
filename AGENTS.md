@@ -166,10 +166,10 @@ running a release command.
 ## Agent instruction sources
 
 Edit this file for shared guidance. Use other files in
-`.config/capabilities/instructions/` for project-specific context and
-`.config/capabilities/rules/` for shared policies.
+`.config/capa/instructions/` for project-specific context and
+`.config/capa/rules/` for shared policies.
 
-After editing these sources, run `mise run ai-setup` when `capabilities.yaml`
+After editing these sources, run `mise run ai-setup` when `.config/capa/config.yaml`
 exists. Otherwise, keep corresponding `AGENTS.md` sections in sync. Keep
 editable sources outside `.agents/rules/`; Capa prunes that generated directory.
 
@@ -177,11 +177,11 @@ editable sources outside `.agents/rules/`; Capa prunes that generated directory.
 
 Read the relevant rule before acting:
 
-- Branching, committing, or creating a pull request: `.config/capabilities/rules/commits.md`.
-- For an AI-assisted commit, also read `.config/capabilities/rules/ai-co-author.md`.
-- Recording AI-assisted work: `.config/capabilities/rules/ai-logs.md`.
-- Reviewing on behalf of a human: `.config/capabilities/rules/ai-reviews.md`.
-- Using mise or hk, or running project checks: `.config/capabilities/rules/tooling.md`.
+- Branching, committing, or creating a pull request: `.config/capa/rules/commits.md`.
+- Committing or publishing or editing reviews, pull requests, issues, or comments: `.config/capa/rules/ai-attribution.md`.
+- Recording AI-assisted work: `.config/capa/rules/ai-logs.md`.
+- Reviewing on behalf of a human: `.config/capa/rules/ai-reviews.md`.
+- Using mise or hk, or running project checks: `.config/capa/rules/tooling.md`.
 
 ### Dependencies
 

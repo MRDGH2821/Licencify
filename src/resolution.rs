@@ -297,10 +297,10 @@ pub fn resolve_year(cli_year: Option<String>, config: Option<&Config>) -> String
     if let Some(year) = cli_year {
         return year;
     }
-    if let Some(cfg) = config {
-        if let Some(year) = &cfg.default.year {
-            return year.clone();
-        }
+    if let Some(cfg) = config
+        && let Some(year) = &cfg.default.year
+    {
+        return year.clone();
     }
     template::default_year()
 }

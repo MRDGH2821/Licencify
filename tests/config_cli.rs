@@ -171,7 +171,10 @@ fn licencify_has_no_schema_command() {
     );
 
     let schema = project.run(".", &["schema"]);
-    assert!(!schema.status.success(), "licencify schema command should fail");
+    assert!(
+        !schema.status.success(),
+        "licencify schema command should fail"
+    );
 
     let config_schema = project.run(".", &["config", "schema"]);
     assert!(

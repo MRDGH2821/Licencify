@@ -70,12 +70,11 @@ pub fn resolve_email(cli_email: Option<String>, config: Option<&Config>) -> Opti
     if let Some(email) = cli_email {
         return Some(email);
     }
-    if let Some(cfg) = config {
-        if let Some(email) = &cfg.default.email {
-            if !email.trim().is_empty() {
-                return Some(email.clone());
-            }
-        }
+    if let Some(cfg) = config
+        && let Some(email) = &cfg.default.email
+        && !email.trim().is_empty()
+    {
+        return Some(email.clone());
     }
     let runner = RealRunner;
     let output = runner.run_command("git", &["config", "user.email"])?;

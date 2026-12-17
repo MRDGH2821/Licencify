@@ -310,28 +310,27 @@ pub fn commit_primary(
         )));
     }
 
-    if let Some(previous) = &plan.previous {
-        if previous != &plan.path {
-            if let Err(error) = fs.remove_file(previous) {
-                return Err(anyhow::Error::from(error).context(format!(
-                    "Replacement is at {} and the previous primary {} was left in place",
-                    plan.path.display(),
-                    previous.display()
-                )));
-            }
-        }
+    if let Some(previous) = &plan.previous
+        && previous != &plan.path
+        && let Err(error) = fs.remove_file(previous)
+    {
+        return Err(anyhow::Error::from(error).context(format!(
+            "Replacement is at {} and the previous primary {} was left in place",
+            plan.path.display(),
+            previous.display()
+        )));
     }
 
-    if let Some(source) = &plan.promotion_source {
-        if source != &plan.path && fs.exists(source) {
-            if let Err(error) = fs.remove_file(source) {
-                return Err(anyhow::Error::from(error).context(format!(
-                    "Promoted primary is at {} and additional file {} was left in place",
-                    plan.path.display(),
-                    source.display()
-                )));
-            }
-        }
+    if let Some(source) = &plan.promotion_source
+        && source != &plan.path
+        && fs.exists(source)
+        && let Err(error) = fs.remove_file(source)
+    {
+        return Err(anyhow::Error::from(error).context(format!(
+            "Promoted primary is at {} and additional file {} was left in place",
+            plan.path.display(),
+            source.display()
+        )));
     }
     Ok(saved)
 }

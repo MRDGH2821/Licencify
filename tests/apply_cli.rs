@@ -870,15 +870,21 @@ fn apply_updates_all_manifests_when_enabled() {
 
     assert_success(&output);
     assert!(text(&output.stdout).contains("Updated: Cargo.toml, package.json, pyproject.toml"));
-    assert!(fs::read_to_string(project.root.join("Cargo.toml"))
-        .unwrap()
-        .contains("license = \"MIT\""));
-    assert!(fs::read_to_string(project.root.join("package.json"))
-        .unwrap()
-        .contains("\"license\": \"MIT\""));
-    assert!(fs::read_to_string(project.root.join("pyproject.toml"))
-        .unwrap()
-        .contains("MIT"));
+    assert!(
+        fs::read_to_string(project.root.join("Cargo.toml"))
+            .unwrap()
+            .contains("license = \"MIT\"")
+    );
+    assert!(
+        fs::read_to_string(project.root.join("package.json"))
+            .unwrap()
+            .contains("\"license\": \"MIT\"")
+    );
+    assert!(
+        fs::read_to_string(project.root.join("pyproject.toml"))
+            .unwrap()
+            .contains("MIT")
+    );
 }
 
 #[test]
@@ -894,9 +900,11 @@ fn apply_manifest_flags_override_config_and_conflict() {
 
     assert_success(&disabled);
     assert!(!text(&disabled.stdout).contains("Updated:"));
-    assert!(fs::read_to_string(project.root.join("Cargo.toml"))
-        .unwrap()
-        .contains("Apache-2.0"));
+    assert!(
+        fs::read_to_string(project.root.join("Cargo.toml"))
+            .unwrap()
+            .contains("Apache-2.0")
+    );
     project.write(
         ".config/licencify/config.toml",
         "[default]\nlicence = \"MIT\"\nauthor = \"Author\"\nupdate-manifest = false\n",
@@ -905,9 +913,11 @@ fn apply_manifest_flags_override_config_and_conflict() {
     let enabled = project.apply_with_args("en_US.UTF-8", &["--update-manifest", "--yes"]);
 
     assert_success(&enabled);
-    assert!(fs::read_to_string(project.root.join("Cargo.toml"))
-        .unwrap()
-        .contains("license = \"MIT\""));
+    assert!(
+        fs::read_to_string(project.root.join("Cargo.toml"))
+            .unwrap()
+            .contains("license = \"MIT\"")
+    );
 
     let conflict = project.apply_with_args(
         "en_US.UTF-8",
@@ -947,9 +957,11 @@ fn apply_skips_manifest_update_when_additional_licences_are_configured() {
 
     assert_success(&output);
     assert!(text(&output.stderr).contains("skipping manifest updates"));
-    assert!(fs::read_to_string(project.root.join("Cargo.toml"))
-        .unwrap()
-        .contains("Apache-2.0"));
+    assert!(
+        fs::read_to_string(project.root.join("Cargo.toml"))
+            .unwrap()
+            .contains("Apache-2.0")
+    );
 }
 
 #[test]
@@ -989,16 +1001,15 @@ fn apply_no_file_still_updates_manifests() {
         "[default]\nlicence = \"MIT\"\nauthor = \"Author\"\n",
     );
 
-    let output = project.apply_with_args(
-        "en_US.UTF-8",
-        &["--no-file", "--update-manifest"],
-    );
+    let output = project.apply_with_args("en_US.UTF-8", &["--no-file", "--update-manifest"]);
 
     assert_success(&output);
     assert!(!project.root.join("LICENSE.txt").exists());
-    assert!(fs::read_to_string(project.root.join("Cargo.toml"))
-        .unwrap()
-        .contains("license = \"MIT\""));
+    assert!(
+        fs::read_to_string(project.root.join("Cargo.toml"))
+            .unwrap()
+            .contains("license = \"MIT\"")
+    );
 }
 
 #[test]
@@ -1010,16 +1021,15 @@ fn apply_proprietary_no_file_fails_without_existing_notice() {
         "[default]\nlicence = \"proprietary\"\nauthor = \"Author\"\n",
     );
 
-    let output = project.apply_with_args(
-        "en_US.UTF-8",
-        &["--no-file", "--update-manifest"],
-    );
+    let output = project.apply_with_args("en_US.UTF-8", &["--no-file", "--update-manifest"]);
 
     assert!(!output.status.success());
     assert!(text(&output.stderr).contains("existing primary notice"));
-    assert!(fs::read_to_string(project.root.join("Cargo.toml"))
-        .unwrap()
-        .contains("Apache-2.0"));
+    assert!(
+        fs::read_to_string(project.root.join("Cargo.toml"))
+            .unwrap()
+            .contains("Apache-2.0")
+    );
     assert!(!project.root.join("LICENCE.txt").exists());
 }
 
@@ -1052,7 +1062,6 @@ fn apply_spdx_switch_keeps_private_flags_and_warns() {
     assert!(npm.contains("\"private\": true"), "{npm}");
     assert!(npm.contains("\"license\": \"MIT\""), "{npm}");
 }
-
 
 #[test]
 fn apply_refuses_when_requested_primary_is_currently_additional_without_permit_promotion() {

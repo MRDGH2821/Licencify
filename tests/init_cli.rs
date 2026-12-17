@@ -149,7 +149,10 @@ fn second_init_does_not_overwrite_existing_project_config() {
     );
 
     assert!(
-        !project.root.join(".config/licencify/config.local.toml").exists(),
+        !project
+            .root
+            .join(".config/licencify/config.local.toml")
+            .exists(),
         "Local override must not be created on second init"
     );
     assert!(

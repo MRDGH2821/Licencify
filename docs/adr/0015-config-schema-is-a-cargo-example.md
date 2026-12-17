@@ -4,6 +4,8 @@ A cargo example in this package writes `schema/config.json` by calling the exist
 
 The schema URL is <https://raw.githubusercontent.com/MRDGH2821/Licencify/main/schema/config.json>. That address returns the JSON file on the default branch. `init` writes `#:schema` and that URL as the first line when it creates the project config. It still does not overwrite an existing file.
 
+_Amended by [ADR 0022](0022-reuse-cli-and-config-redesign.md): unmarked development builds still use `main`, while marked release builds use `build.rs` (`LICENCIFY_RELEASE_BUILD=1` and `LICENCIFY_RELEASE_TAG`) to point `SCHEMA_URL` at the matching Git tag and verify `schema/config.json` is present._
+
 ## Considered options
 
 - Emit the file from `build.rs` while building the binary.

@@ -1,0 +1,6 @@
+[tools]
+"cargo:cargo-audit" = "0.23.0"
+"cargo:cargo-bump" = "1.1.0"
+"cargo:cargo-edit" = "0.13.14"
+mr-boxington = "2.1.0"
+rust = { components = ["clippy", "rustfmt"], mr_boxington = true, version = "1.100.1" }

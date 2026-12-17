@@ -222,27 +222,26 @@ pub fn cmd_scan(expected_primary: Option<&str>) -> Result<()> {
     }
 
     for found in &founds {
-        if let (Some(identified), Some(claim)) = (&found.identified, &found.filename_claim) {
-            if !same_id(identified, claim) {
-                eprintln!(
-                    "Error: conflict {}: identified {identified}, claimed {claim}",
-                    found.rel
-                );
-                failed = true;
-            }
+        if let (Some(identified), Some(claim)) = (&found.identified, &found.filename_claim)
+            && !same_id(identified, claim)
+        {
+            eprintln!(
+                "Error: conflict {}: identified {identified}, claimed {claim}",
+                found.rel
+            );
+            failed = true;
         }
         let (primary, additional) =
             expectation_for(&global, &shared, &local, &found.dir, expected_primary)?;
-        if expectation_active(&primary, &additional) {
-            if let Some(identified) = &found.identified {
-                if !in_expected(identified, &primary, &additional) {
-                    eprintln!(
-                        "Error: conflict {}: identified {identified} is not an expected licence",
-                        found.rel
-                    );
-                    failed = true;
-                }
-            }
+        if expectation_active(&primary, &additional)
+            && let Some(identified) = &found.identified
+            && !in_expected(identified, &primary, &additional)
+        {
+            eprintln!(
+                "Error: conflict {}: identified {identified} is not an expected licence",
+                found.rel
+            );
+            failed = true;
         }
     }
     for readme in &readmes {
