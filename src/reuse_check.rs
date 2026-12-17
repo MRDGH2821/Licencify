@@ -14,6 +14,129 @@ const LICENCE_TAG: &str = "SPDX-License-Identifier";
 const SNIPPET_BEGIN: &str = "SPDX-SnippetBegin";
 const SNIPPET_END: &str = "SPDX-SnippetEnd";
 
+pub(crate) fn report(
+    output: Option<&Path>,
+    creator_person: Option<&str>,
+    creator_organization: Option<&str>,
+) -> Result<()> {
+    reject_multiline("creator person", creator_person)?;
+    reject_multiline("creator organization", creator_organization)?;
+    let survey = survey(&[])?;
+    if survey
+        .findings
+        .iter()
+        .any(|item| item.kind == "unreadable-ignore" || item.kind == "invalid-ignore")
+    {
+        println!("{}", survey.human());
+        return Err(compliance());
+    }
+    let document = spdx_document(&survey, creator_person, creator_organization);
+    if let Some(path) = output {
+        crate::fs::global_fs()
+            .write(path, &document)
+            .with_context(|| format!("could not write {}", path.display()))?;
+    } else {
+        print!("{document}");
+    }
+    Ok(())
+}
+
+fn reject_multiline(label: &str, value: Option<&str>) -> Result<()> {
+    if value.is_some_and(|text| text.contains('\n') || text.contains('\r')) {
+        return Err(usage(format!("{label} must be a single line")));
+    }
+    Ok(())
+}
+
+fn spdx_document(
+    survey: &Survey,
+    creator_person: Option<&str>,
+    creator_organization: Option<&str>,
+) -> String {
+    let created = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
+    let token = namespace_token(&survey.root_name);
+    let namespace = format!(
+        "https://spdx.org/documents/{token}-{}",
+        chrono::Utc::now().timestamp_millis()
+    );
+    let mut lines = vec![
+        "SPDXVersion: SPDX-2.3".to_string(),
+        "DataLicense: CC0-1.0".to_string(),
+        "SPDXID: SPDXRef-DOCUMENT".to_string(),
+        format!("DocumentName: {}", one_line(&survey.root_name)),
+        format!("DocumentNamespace: {namespace}"),
+        format!("Creator: Tool: licencify {}", env!("CARGO_PKG_VERSION")),
+    ];
+    if let Some(person) = creator_person {
+        lines.push(format!("Creator: Person: {}", one_line(person)));
+    }
+    if let Some(organization) = creator_organization {
+        lines.push(format!("Creator: Organization: {}", one_line(organization)));
+    }
+    lines.push(format!("Created: {created}"));
+    for index in 0..survey.files.len() {
+        lines.push(format!(
+            "Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-File-{index}"
+        ));
+    }
+    let mut snippet_index = 0;
+    for (index, file) in survey.files.iter().enumerate() {
+        lines.push(format!("FileName: ./{}", file.rel));
+        lines.push(format!("SPDXID: SPDXRef-File-{index}"));
+        push_texts(&mut lines, "FileCopyrightText", &file.copyrights);
+        push_texts(&mut lines, "LicenseInfoInFile", &file.licences);
+        for snippet in &file.snippets {
+            lines.push(format!("SnippetSPDXID: SPDXRef-Snippet-{snippet_index}"));
+            lines.push(format!("SnippetFromFileSPDXID: SPDXRef-File-{index}"));
+            lines.push(format!(
+                "SnippetByteRange: {}:{}",
+                snippet.byte_start, snippet.byte_end
+            ));
+            lines.push(format!(
+                "SnippetLineRange: {}:{}",
+                snippet.line_start, snippet.line_end
+            ));
+            push_texts(&mut lines, "SnippetCopyrightText", &snippet.copyrights);
+            push_texts(&mut lines, "LicenseInfoInSnippet", &snippet.licences);
+            snippet_index += 1;
+        }
+    }
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+fn push_texts(lines: &mut Vec<String>, tag: &str, values: &[String]) {
+    if values.is_empty() {
+        lines.push(format!("{tag}: NONE"));
+        return;
+    }
+    for value in values {
+        lines.push(format!("{tag}: {}", one_line(value)));
+    }
+}
+
+fn one_line(value: &str) -> String {
+    value.replace(['\n', '\r'], " ")
+}
+
+fn namespace_token(name: &str) -> String {
+    let token: String = name
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    if token.is_empty() {
+        "project".to_string()
+    } else {
+        token
+    }
+}
+
 pub(crate) fn check(paths: &[PathBuf]) -> Result<()> {
     let survey = survey(paths)?;
     if crate::config::invocation().json {
@@ -28,7 +151,6 @@ pub(crate) fn check(paths: &[PathBuf]) -> Result<()> {
     }
 }
 
-#[allow(dead_code)] // `files` and `root_name` feed the SPDX report
 struct Survey {
     whole: bool,
     selected: Vec<String>,
@@ -49,7 +171,6 @@ struct Skipped {
     reason: &'static str,
 }
 
-#[allow(dead_code)] // read when writing the SPDX report
 struct Described {
     rel: String,
     copyrights: Vec<String>,
@@ -57,7 +178,6 @@ struct Described {
     snippets: Vec<Snippet>,
 }
 
-#[allow(dead_code)] // read when writing snippet information
 struct Snippet {
     line_start: usize,
     line_end: usize,

@@ -148,6 +148,11 @@ pub fn main() -> anyhow::Result<()> {
         ),
         Commands::Cache { action } => commands::cmd_cache(action),
         Commands::Check { paths } => commands::cmd_check(paths),
+        Commands::Report {
+            output,
+            creator_person,
+            creator_organization,
+        } => commands::cmd_report(output, creator_person, creator_organization),
         Commands::Config { action } => commands::cmd_config(action),
     }
 }
