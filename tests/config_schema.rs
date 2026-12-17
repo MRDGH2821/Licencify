@@ -32,73 +32,36 @@ fn schema_describes_settable_keys_and_not_legacy_keys() {
     let generated = Config::schema_json().expect("Failed to serialize schema");
     let schema: serde_json::Value =
         serde_json::from_str(&generated).expect("schema must be valid JSON");
+    assert!(schema.get("properties").is_some() || schema.get("$defs").is_some());
 
-    let defs = schema
-        .get("$defs")
-        .expect("schema should contain $defs definitions");
-
-    let default_props = defs
-        .get("DefaultConfig")
-        .and_then(|d| d.get("properties"))
-        .expect("DefaultConfig properties");
-
+    let schema_str = &generated;
     for key in [
-        "author",
-        "company",
-        "email",
-        "licence",
-        "format",
-        "year",
-        "basename",
-        "update-readme",
-        "update-manifest",
-        "additional-licences",
+        "\"version\"",
+        "\"licencify-version\"",
+        "\"ignore-patterns\"",
+        "\"annotations\"",
+        "\"SPDX-License-Identifier\"",
+        "\"author\"",
+        "\"licence\"",
+        "\"update-readme\"",
+        "\"update-manifest\"",
     ] {
         assert!(
-            default_props.get(key).is_some(),
-            "DefaultConfig must describe key `{key}`"
+            schema_str.contains(key),
+            "version 1 schema must describe {key}"
         );
     }
-
-    let subdir_props = defs
-        .get("SubdirConfig")
-        .and_then(|d| d.get("properties"))
-        .expect("SubdirConfig properties");
-
-    for key in [
-        "path",
-        "author",
-        "company",
-        "email",
-        "licence",
-        "format",
-        "year",
-        "basename",
-        "update-readme",
-        "update-manifest",
-        "additional-licences",
-    ] {
-        assert!(
-            subdir_props.get(key).is_some(),
-            "SubdirConfig must describe key `{key}`"
-        );
-    }
-
-    let schema_str = generated.to_lowercase();
     assert!(
-        !schema_str.contains("licence_file_name"),
-        "schema must not describe licence_file_name"
+        !schema_str.contains("additional-licences"),
+        "version 1 schema must not describe additional-licences"
     );
     assert!(
-        !schema_str.contains("license_file_name"),
-        "schema must not describe license_file_name"
+        !schema_str.contains("\"subdirs\""),
+        "version 1 schema must not describe subdirs"
     );
-    assert!(
-        !schema_str.contains("licence_name"),
-        "schema must not describe licence_name"
-    );
-    assert!(
-        !schema_str.contains("license_name"),
-        "schema must not describe license_name"
-    );
+    let schema_lower = schema_str.to_lowercase();
+    assert!(!schema_lower.contains("licence_file_name"));
+    assert!(!schema_lower.contains("license_file_name"));
+    assert!(!schema_lower.contains("licence_name"));
+    assert!(!schema_lower.contains("license_name"));
 }

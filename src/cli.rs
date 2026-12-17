@@ -286,13 +286,48 @@ pub enum ConfigAction {
     Init,
 
     /// Print one effective configuration value
-    Get { key: String },
+    Get {
+        key: String,
+
+        /// Project-relative file used to resolve `[[annotations]]`
+        #[arg(long)]
+        path: Option<String>,
+    },
 
     /// Show loaded files and effective values
-    List,
+    List {
+        /// Project-relative file used to resolve `[[annotations]]`
+        #[arg(long)]
+        path: Option<String>,
+    },
 
     /// Set one configuration value
-    Set { assignment: String },
+    Set {
+        assignment: String,
+
+        /// Upsert `[annotations.licencify]` for this path pattern
+        #[arg(long)]
+        annotation: Option<String>,
+
+        /// Write the local override instead of the shared file
+        #[arg(long, conflicts_with = "global")]
+        local: bool,
+
+        /// Write the global user config instead of the project file
+        #[arg(long, conflicts_with = "local")]
+        global: bool,
+    },
+
+    /// Convert unversioned and `[[subdirs]]` config to `version = 1`
+    Migrate {
+        /// Preview the migration and write nothing
+        #[arg(short = 'n', long, conflicts_with = "yes")]
+        dry_run: bool,
+
+        /// Apply the migration without prompting
+        #[arg(short = 'y', long)]
+        yes: bool,
+    },
 }
 
 #[cfg(test)]
