@@ -127,6 +127,16 @@ pub enum Commands {
     #[command(after_help = "Examples:\n  licencify init")]
     Init,
 
+    /// Check REUSE 3.3 compliance without writing files
+    #[command(
+        after_help = "Examples:\n  licencify check\n  licencify check src/lib.rs\n  licencify check --json"
+    )]
+    Check {
+        /// Files or directories to check. Omit to check the whole project.
+        #[arg(value_name = "PATH")]
+        paths: Vec<PathBuf>,
+    },
+
     /// Apply selected licence ids and record them in project configuration
     #[command(
         after_help = "Examples:\n  licencify apply --yes\n  licencify apply MIT Apache-2.0 --yes"

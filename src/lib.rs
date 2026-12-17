@@ -12,6 +12,7 @@ mod project;
 mod provider;
 mod readme;
 mod resolution;
+mod reuse_check;
 mod runtime;
 mod spdx;
 mod template;
@@ -146,12 +147,19 @@ pub fn main() -> anyhow::Result<()> {
             no_file,
         ),
         Commands::Cache { action } => commands::cmd_cache(action),
+        Commands::Check { paths } => commands::cmd_check(paths),
         Commands::Config { action } => commands::cmd_config(action),
     }
 }
 
 pub fn report_error(err: &anyhow::Error) -> i32 {
     let code = runtime::exit_code(err);
+    if err
+        .chain()
+        .any(|cause| cause.downcast_ref::<runtime::Compliance>().is_some())
+    {
+        return code;
+    }
     eprintln!("{}", runtime::paint_error(&format!("Error: {err:?}")));
     code
 }

@@ -15,10 +15,26 @@ impl fmt::Display for Usage {
 
 impl std::error::Error for Usage {}
 
+/// Compliance findings were already written to stdout.
+#[derive(Debug)]
+pub struct Compliance;
+
+impl fmt::Display for Compliance {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("compliance findings")
+    }
+}
+
+impl std::error::Error for Compliance {}
+
 pub fn usage(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::from(Usage {
         message: message.into(),
     })
+}
+
+pub fn compliance() -> anyhow::Error {
+    anyhow::Error::from(Compliance)
 }
 
 pub fn no_input_from_env() -> bool {
