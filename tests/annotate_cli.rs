@@ -355,3 +355,131 @@ fn annotate_reuse_toml_records_the_file_and_can_override() {
     let reuse = fs::read_to_string(plain.root.join("REUSE.toml")).unwrap();
     assert!(!reuse.contains("precedence"), "{reuse}");
 }
+
+#[test]
+fn annotate_preserves_copyright_and_rejects_licence_lists() {
+    let project = Project::git();
+    write(
+        &project.root,
+        "src/keep.rs",
+        "// SPDX-FileCopyrightText: 2020 Old Holder\nfn keep() {}\n",
+    );
+    let output = project.run(&[
+        "annotate",
+        "src/keep.rs",
+        "--style",
+        "header",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&output), 0, "{}", text(&output.stderr));
+    let body = fs::read_to_string(project.root.join("src/keep.rs")).unwrap();
+    assert!(
+        body.contains("SPDX-FileCopyrightText: 2020 Old Holder\n"),
+        "{body}"
+    );
+    assert!(body.contains("SPDX-License-Identifier: MIT\n"), "{body}");
+    assert!(!body.contains("Ada Lovelace"), "{body}");
+    assert_eq!(body.matches("SPDX-FileCopyrightText").count(), 1, "{body}");
+
+    let again = project.run(&[
+        "annotate",
+        "src/keep.rs",
+        "--style",
+        "header",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&again), 0, "{}", text(&again.stderr));
+    assert!(
+        text(&again.stdout).contains("No changes."),
+        "{}",
+        text(&again.stdout)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/keep.rs")).unwrap(),
+        body
+    );
+
+    write(
+        &project.root,
+        "src/holder.rs",
+        "// SPDX-License-Identifier: MIT\nfn holder() {}\n",
+    );
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+    let before = fs::read(project.root.join("src/holder.rs")).unwrap();
+    let missing = project.run(&[
+        "annotate",
+        "src/holder.rs",
+        "--style",
+        "header",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--yes",
+    ]);
+    assert_eq!(code(&missing), 1, "{}", text(&missing.stdout));
+    assert!(
+        text(&missing.stderr).contains("copyright holder required"),
+        "{}",
+        text(&missing.stderr)
+    );
+    assert_eq!(
+        fs::read(project.root.join("src/holder.rs")).unwrap(),
+        before
+    );
+
+    let filled = project.run(&[
+        "annotate",
+        "src/holder.rs",
+        "--style",
+        "header",
+        "--licence",
+        "MIT",
+        "--copyright",
+        "2024 Keep Me",
+        "--yes",
+    ]);
+    assert_eq!(code(&filled), 0, "{}", text(&filled.stderr));
+    let held = fs::read_to_string(project.root.join("src/holder.rs")).unwrap();
+    assert!(
+        held.contains("SPDX-FileCopyrightText: 2024 Keep Me\n"),
+        "{held}"
+    );
+    assert_eq!(held.matches("SPDX-License-Identifier").count(), 1, "{held}");
+
+    write(&project.root, "src/list.rs", "fn list() {}\n");
+    let listed = project.run(&[
+        "annotate",
+        "src/list.rs",
+        "--licence",
+        "MIT",
+        "--licence",
+        "Apache-2.0",
+        "--author",
+        "Ada Lovelace",
+        "--yes",
+    ]);
+    assert_eq!(code(&listed), 2, "{}", text(&listed.stdout));
+    assert!(
+        text(&listed.stderr).contains("does not infer AND or OR"),
+        "{}",
+        text(&listed.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/list.rs")).unwrap(),
+        "fn list() {}\n"
+    );
+    assert!(!project.root.join("LICENSES/Apache-2.0.txt").exists());
+}
