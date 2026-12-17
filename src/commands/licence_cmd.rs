@@ -256,7 +256,7 @@ fn cmd_add(
         let proceed =
             super::generate::confirm_proceed(yes, "Add these licence files? [y/N] ", false)?;
         if !proceed {
-            println!("Aborted.");
+            emit_add(dry_run, true, &planned);
             return Ok(());
         }
         let fs = crate::fs::global_fs();
@@ -266,12 +266,40 @@ fn cmd_add(
                 .with_context(|| format!("could not write {}", path.display()))?;
         }
     }
-    for (name, path, _) in &planned {
+    emit_add(dry_run, false, &planned);
+    Ok(())
+}
+
+fn emit_add(dry_run: bool, aborted: bool, planned: &[(String, std::path::PathBuf, String)]) {
+    if crate::config::invocation().json {
+        let files: Vec<_> = planned
+            .iter()
+            .map(|(name, path, _)| {
+                serde_json::json!({
+                    "name": name,
+                    "path": path.display().to_string(),
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "dry_run": dry_run,
+                "aborted": aborted,
+                "files": files,
+            })
+        );
+        return;
+    }
+    if aborted {
+        println!("Aborted.");
+        return;
+    }
+    for (name, path, _) in planned {
         if dry_run {
             println!("Would add {name} as {}", path.display());
         } else {
             println!("Added {name} as {}", path.display());
         }
     }
-    Ok(())
 }

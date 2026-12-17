@@ -37,7 +37,16 @@ fn cmd_config_set(
     let (key, value) = assignment
         .split_once('=')
         .context("Expected config assignment in the form <option>=<value>")?;
-    if crate::nested_config::set_value(key, value, annotation, local, global)? {
+    let updated = crate::nested_config::set_value(key, value, annotation, local, global)?;
+    if crate::config::invocation().json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "key": key,
+                "updated": updated,
+            })
+        );
+    } else if updated {
         println!("Updated configuration `{key}`");
     }
     Ok(())

@@ -464,6 +464,23 @@ fn init_leaves_an_unidentified_root_notice_in_place() {
 }
 
 #[test]
+fn init_json_dry_run_prints_a_plan() {
+    let project = Project::new();
+
+    let output = project.run(&["--json", "init", "--dry-run"]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let body: serde_json::Value = serde_json::from_str(text(&output.stdout).trim())
+        .unwrap_or_else(|err| panic!("{err}\n{}", text(&output.stdout)));
+    assert_eq!(body["dry_run"], true);
+    assert!(
+        body["messages"].to_string().contains("Would create"),
+        "{body}"
+    );
+    assert!(!project.root.join(".config/licencify/config.toml").exists());
+}
+
+#[test]
 fn init_no_input_refuses_to_move_a_root_notice() {
     let project = Project::new();
     project.write(

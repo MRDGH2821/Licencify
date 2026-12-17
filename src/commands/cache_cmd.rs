@@ -154,8 +154,29 @@ fn cmd_cache_update() -> anyhow::Result<()> {
             .context(format!("Failed to write SPDX {filename} cache"))?;
     }
 
-    println!("Updated SPDX licence index ({} licences)", licence_count);
+    if crate::config::invocation().json {
+        println!("{}", serde_json::json!({ "licences": licence_count }));
+    } else {
+        println!("Updated SPDX licence index ({} licences)", licence_count);
+    }
     Ok(())
+}
+
+fn emit_fetch_one(id: &str, cached: bool) {
+    if crate::config::invocation().json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "id": id,
+                "cached": cached,
+                "fetched": !cached,
+            })
+        );
+    } else if cached {
+        println!("{id} is already cached");
+    } else {
+        println!("Fetched {id}");
+    }
 }
 
 fn cmd_cache_fetch(id: Option<&str>) -> anyhow::Result<()> {
@@ -166,7 +187,7 @@ fn cmd_cache_fetch(id: Option<&str>) -> anyhow::Result<()> {
     match id {
         Some(license_id) => {
             if prov.get_cached(license_id).is_some() {
-                println!("{license_id} is already cached");
+                emit_fetch_one(license_id, true);
                 return Ok(());
             }
             let exception_index = spdx::SpdxExceptionIndex::load_with_cache(&dir)?;
@@ -192,11 +213,11 @@ fn cmd_cache_fetch(id: Option<&str>) -> anyhow::Result<()> {
                         license_id
                     );
                 }
-                println!("Fetched {license_id}");
+                emit_fetch_one(license_id, false);
                 return Ok(());
             }
             prov.fetch_detail(license_id)?;
-            println!("Fetched {license_id}");
+            emit_fetch_one(license_id, false);
             Ok(())
         }
         None => {
@@ -271,10 +292,22 @@ fn cmd_cache_fetch(id: Option<&str>) -> anyhow::Result<()> {
                 std::io::stderr().flush().ok();
             }
 
-            println!(
-                "Done. {} fetched, {} skipped (already cached), {} failed out of {} total",
-                fetched, skipped, failed, total
-            );
+            if crate::config::invocation().json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "fetched": fetched,
+                        "skipped": skipped,
+                        "failed": failed,
+                        "total": total,
+                    })
+                );
+            } else {
+                println!(
+                    "Done. {} fetched, {} skipped (already cached), {} failed out of {} total",
+                    fetched, skipped, failed, total
+                );
+            }
             Ok(())
         }
     }

@@ -174,6 +174,7 @@ fn year_and_format_are_long_only_and_help_has_examples() {
     assert!(!project.root.join("LICENSES/MIT.txt").exists());
 
     let preview = project.run(&[
+        "--json",
         "licence",
         "add",
         "MIT",
@@ -184,10 +185,15 @@ fn year_and_format_are_long_only_and_help_has_examples() {
         "--dry-run",
     ]);
     assert_eq!(code(&preview), 0, "{}", text(&preview.stderr));
+    let preview_json: serde_json::Value = serde_json::from_str(text(&preview.stdout).trim())
+        .unwrap_or_else(|err| panic!("{err}\n{}", text(&preview.stdout)));
+    assert_eq!(preview_json["dry_run"], true);
     assert!(
-        text(&preview.stdout).contains("Would add"),
-        "{}",
-        text(&preview.stdout)
+        preview_json["files"][0]["path"]
+            .as_str()
+            .unwrap_or("")
+            .contains("MIT.txt"),
+        "{preview_json}"
     );
     assert!(!project.root.join("LICENSES").exists());
 
