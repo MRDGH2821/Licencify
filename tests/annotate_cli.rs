@@ -167,3 +167,113 @@ fn annotate_header_makes_the_project_compliant_and_is_idempotent() {
         licence
     );
 }
+
+#[test]
+fn annotate_auto_uses_headers_or_license_files() {
+    let project = Project::git();
+    write(&project.root, "src/foo.rs", "fn foo() {}\n");
+    write(&project.root, "assets/blob.dat", "raw\n");
+    let original_blob = fs::read(project.root.join("assets/blob.dat")).unwrap();
+
+    let auto = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "assets/blob.dat",
+        "--style",
+        "auto",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&auto), 0, "{}", text(&auto.stderr));
+    let rust = fs::read_to_string(project.root.join("src/foo.rs")).unwrap();
+    assert!(rust.contains("SPDX-License-Identifier: MIT"), "{rust}");
+    assert!(!project.root.join("src/foo.rs.license").exists());
+    assert_eq!(
+        fs::read(project.root.join("assets/blob.dat")).unwrap(),
+        original_blob
+    );
+    let sidecar = fs::read_to_string(project.root.join("assets/blob.dat.license")).unwrap();
+    assert!(
+        sidecar.contains("SPDX-FileCopyrightText: 2026 Ada Lovelace\n"),
+        "{sidecar}"
+    );
+    assert!(
+        sidecar.contains("SPDX-License-Identifier: MIT\n"),
+        "{sidecar}"
+    );
+
+    let forced = project.run(&[
+        "annotate",
+        "src/bar.rs",
+        "--style",
+        "license-file",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&forced), 2, "{}", text(&forced.stderr));
+
+    write(&project.root, "src/bar.rs", "fn bar() {}\n");
+    let bar_before = fs::read(project.root.join("src/bar.rs")).unwrap();
+    let forced = project.run(&[
+        "annotate",
+        "src/bar.rs",
+        "--style",
+        "license-file",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&forced), 0, "{}", text(&forced.stderr));
+    assert_eq!(
+        fs::read(project.root.join("src/bar.rs")).unwrap(),
+        bar_before
+    );
+    assert!(project.root.join("src/bar.rs.license").is_file());
+
+    let rejected = project.run(&[
+        "annotate",
+        "assets/blob.dat",
+        "--style",
+        "header",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&rejected), 1, "{}", text(&rejected.stdout));
+    assert!(
+        text(&rejected.stderr).contains("no comment header"),
+        "{}",
+        text(&rejected.stderr)
+    );
+    assert_eq!(
+        fs::read(project.root.join("assets/blob.dat")).unwrap(),
+        original_blob
+    );
+
+    let check = project.run(&["check"]);
+    assert_eq!(
+        code(&check),
+        0,
+        "stdout:\n{}\nstderr:\n{}",
+        text(&check.stdout),
+        text(&check.stderr)
+    );
+}
