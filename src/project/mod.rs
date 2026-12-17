@@ -25,9 +25,15 @@ pub(crate) fn require_primary_notice(fs: &dyn crate::fs::Fs) -> Result<String> {
             .and_then(|name| name.to_str())
             .map(str::to_string)
             .context("primary notice path has no UTF-8 filename"),
-        [] => anyhow::bail!(
-            "proprietary manifest update requires an existing primary notice; refusing to reference a file that does not exist"
-        ),
+        [] => {
+            let fallback = std::path::Path::new("LICENSES/LicenseRef-Proprietary.txt");
+            if fs.exists(fallback) {
+                return Ok("LICENSES/LicenseRef-Proprietary.txt".to_string());
+            }
+            anyhow::bail!(
+                "proprietary manifest update requires an existing primary notice or LICENSES/LicenseRef-Proprietary.txt; refusing to reference a file that does not exist"
+            )
+        }
         many => anyhow::bail!(
             "Multiple primary licence files ({}); not updating manifests",
             many.iter()
