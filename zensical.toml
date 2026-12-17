@@ -1,7 +1,7 @@
 [project]
 docs_dir = "docs/src"
 site_name = "Licencify"
-site_url = "mrdgh2821.github.io/Licencify"
+site_url = "https://mrdgh2821.github.io/Licencify/"
 
 [project.markdown_extensions]
 abbr = {}
