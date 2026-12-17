@@ -433,8 +433,17 @@ pub(crate) fn migrate(dry_run: bool, yes: bool, json: bool) -> Result<()> {
             }
         }
     }
-    let write = !dry_run
-        && (yes || config::invocation().no_input || !std::io::stdin().is_terminal() || confirm()?);
+    let confirmation_required = !dry_run && !reports.is_empty() && !yes;
+    if confirmation_required && (config::invocation().no_input || !std::io::stdin().is_terminal()) {
+        return Err(crate::runtime::usage(
+            "Refusing to migrate without confirmation. Re-run with --yes, or use --dry-run to preview.",
+        ));
+    }
+    let write = if confirmation_required {
+        confirm()?
+    } else {
+        !dry_run && yes && !reports.is_empty()
+    };
     if write {
         for (path, text, _) in &reports {
             if let Some(parent) = path.parent() {
