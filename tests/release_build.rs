@@ -186,3 +186,17 @@ fn release_build_rejects_missing_schema() {
     );
     let _ = fs::remove_dir_all(project);
 }
+
+#[test]
+fn release_configuration_forwards_environment_and_checks_schema() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let cross = fs::read_to_string(manifest_dir.join("Cross.toml")).unwrap();
+    assert!(cross.contains("passthrough"));
+    assert!(cross.contains("LICENCIFY_RELEASE_BUILD"));
+    assert!(cross.contains("LICENCIFY_RELEASE_TAG"));
+
+    let workflow = fs::read_to_string(manifest_dir.join(".github/workflows/release.yml")).unwrap();
+    assert!(workflow.contains("LICENCIFY_RELEASE_BUILD"));
+    assert!(workflow.contains("LICENCIFY_RELEASE_TAG"));
+    assert!(workflow.contains("cargo test --test config_schema"));
+}
