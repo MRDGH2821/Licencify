@@ -71,12 +71,12 @@ The old command names are gone, and they have no aliases. Each one exits 2 and p
 
 ## licence
 
-`licence` (alias `license`) discovers SPDX licences and exceptions, and it can write licence texts under `LICENSES/`. `licence add` does not take `-y` or `--dry-run`. It writes the file from the flags you pass.
+`licence` (alias `license`) discovers SPDX licences and exceptions, and it can write licence texts under `LICENSES/`.
 
 - `licence list` prints SPDX licences. `--osi-only` and `--fsf-only` filter the list. `-l`, `--limit N` stops after N rows. `--exceptions` lists exceptions.
 - `licence search QUERY` searches names and identifiers, with the same filters and `--limit`.
-- `licence show ID` prints metadata and the plain text. `--exceptions` selects an exception identifier.
-- `licence add ID...` writes `LICENSES/<ID>.<ext>`. `--year`, `--author`, `--company`, and `--email` fill the template. `--format` is `txt` (the default), `html`, or `md`.
+- `licence show ID` prints the identifier and name. `--exceptions` selects an exception identifier.
+- `licence add ID...` writes `LICENSES/<ID>.<ext>`. `--year`, `--author`, `--company`, and `--email` fill the template. `--format` is `txt` (the default), `html`, or `md`. `-n` or `--dry-run` previews the planned files without writing (conflicts with `--yes`). `-y` or `--yes` writes without prompting.
 - `licence detect [FILE]` reports candidate licence text in one file. The result is evidence, not a guarantee. `--exceptions` includes exception text. `proprietary` in the input is the alias for `LicenseRef-Proprietary`. `UNLICENSED` is rejected. `Unlicense` stays a separate licence.
 
 ## readme
