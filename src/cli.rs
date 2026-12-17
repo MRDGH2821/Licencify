@@ -137,6 +137,24 @@ pub enum Commands {
         paths: Vec<PathBuf>,
     },
 
+    /// Write an SPDX 2.3 tag-value report
+    #[command(
+        after_help = "Examples:\n  licencify report\n  licencify report --output project.spdx\n  licencify report --creator-person \"Ada Lovelace\" --creator-organization \"Example\""
+    )]
+    Report {
+        /// Write the report to this file instead of stdout
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+
+        /// Add a Creator: Person entry
+        #[arg(long, value_name = "NAME")]
+        creator_person: Option<String>,
+
+        /// Add a Creator: Organization entry
+        #[arg(long, value_name = "NAME")]
+        creator_organization: Option<String>,
+    },
+
     /// Apply selected licence ids and record them in project configuration
     #[command(
         after_help = "Examples:\n  licencify apply --yes\n  licencify apply MIT Apache-2.0 --yes"

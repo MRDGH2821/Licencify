@@ -492,6 +492,100 @@ fn check_reads_reuse_toml_dep5_and_license_sidecars() {
 }
 
 #[test]
+fn report_writes_spdx_2_3_without_concluded_licences() {
+    let project = Project::git();
+    write(&project.root, "src/foo.rs", mit_header());
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+    let before = snapshot(&project.root);
+
+    let stdout = assert_ok(&project.run(&["report"]));
+    assert!(stdout.contains("SPDXVersion: SPDX-2.3\n"), "{stdout}");
+    assert!(stdout.contains("DataLicense: CC0-1.0\n"), "{stdout}");
+    assert!(stdout.contains("FileName: ./src/foo.rs\n"), "{stdout}");
+    assert!(
+        stdout.contains("FileCopyrightText: 2026 Ada Lovelace\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("LicenseInfoInFile: MIT\n"), "{stdout}");
+    assert!(
+        stdout.contains("Creator: Tool: licencify 0.2.0\n"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("Relationship: SPDXRef-DOCUMENT DESCRIBES "),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("LicenseConcluded"), "{stdout}");
+    assert!(!stdout.contains("Creator: Person:"), "{stdout}");
+    assert!(!stdout.contains("Creator: Organization:"), "{stdout}");
+    assert_eq!(snapshot(&project.root), before);
+
+    let creators = assert_ok(&project.run(&[
+        "report",
+        "--creator-person",
+        "Ada Lovelace",
+        "--creator-organization",
+        "Analytical Engines",
+    ]));
+    assert!(
+        creators.contains("Creator: Person: Ada Lovelace\n"),
+        "{creators}"
+    );
+    assert!(
+        creators.contains("Creator: Organization: Analytical Engines\n"),
+        "{creators}"
+    );
+    assert!(!creators.contains("LicenseConcluded"), "{creators}");
+    assert_eq!(snapshot(&project.root), before);
+}
+
+#[test]
+fn report_output_file_is_the_only_write_and_includes_snippets() {
+    let project = Project::git();
+    write(
+        &project.root,
+        "src/foo.rs",
+        "// SPDX-FileCopyrightText: 2026 Ada Lovelace\n// SPDX-License-Identifier: MIT\n// SPDX-SnippetBegin\n// SPDX-License-Identifier: BSD-3-Clause\n// SPDX-FileCopyrightText: 2026 Grace Hopper\n// SPDX-SnippetEnd\n",
+    );
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+    write(&project.root, "LICENSES/BSD-3-Clause.txt", "BSD\n");
+    let before = snapshot(&project.root);
+
+    let output = project.run(&["report", "--output", "project.spdx"]);
+    assert_eq!(code(&output), 0, "{}", text(&output.stderr));
+    assert_eq!(text(&output.stdout), "");
+    let mut after = snapshot(&project.root);
+    let spdx = after
+        .iter()
+        .find(|(path, _)| path == "project.spdx")
+        .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+        .expect("report file");
+    after.retain(|(path, _)| path != "project.spdx");
+    assert_eq!(after, before);
+    assert!(spdx.contains("SPDXVersion: SPDX-2.3\n"), "{spdx}");
+    assert!(
+        spdx.contains("SnippetSPDXID: SPDXRef-Snippet-0\n"),
+        "{spdx}"
+    );
+    assert!(
+        spdx.contains("SnippetFromFileSPDXID: SPDXRef-File-0\n"),
+        "{spdx}"
+    );
+    assert!(spdx.contains("SnippetByteRange: "), "{spdx}");
+    assert!(spdx.contains("SnippetLineRange: "), "{spdx}");
+    assert!(
+        spdx.contains("LicenseInfoInSnippet: BSD-3-Clause\n"),
+        "{spdx}"
+    );
+    assert!(
+        spdx.contains("SnippetCopyrightText: 2026 Grace Hopper\n"),
+        "{spdx}"
+    );
+    assert!(!spdx.contains("LicenseConcluded"), "{spdx}");
+    assert!(!spdx.contains("SnippetLicenseConcluded"), "{spdx}");
+}
+
+#[test]
 fn closest_annotation_keeps_licence_information_in_the_file() {
     let project = Project::git();
     write(
