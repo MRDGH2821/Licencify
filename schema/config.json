@@ -1,14 +1,135 @@
 {
   "$defs": {
-    "DefaultConfig": {
+    "Annotation": {
       "properties": {
-        "additional-licences": {
-          "description": "Additional SPDX licence identifiers",
+        "SPDX-FileComment": {
+          "default": null,
+          "type": ["string", "null"]
+        },
+        "SPDX-FileCopyrightText": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OneOrMany"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "SPDX-License-Identifier": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OneOrMany"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "licencify": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnnotationSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "$ref": "#/$defs/PathPattern"
+        },
+        "precedence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Precedence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["path"],
+      "type": "object"
+    },
+    "AnnotationSettings": {
+      "properties": {
+        "basename": {
+          "description": "Primary licence filename basename override",
+          "type": ["string", "null"]
+        },
+        "company": {
+          "description": "Company name override for this path",
+          "type": ["string", "null"]
+        },
+        "email": {
+          "description": "Contact email override for this path",
+          "type": ["string", "null"]
+        },
+        "format": {
+          "description": "Output format override for this path",
+          "type": ["string", "null"]
+        },
+        "update-manifest": {
+          "type": ["boolean", "null"]
+        },
+        "update-readme": {
+          "type": ["boolean", "null"]
+        },
+        "year": {
+          "description": "Copyright year override for this path",
+          "type": ["string", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "OneOrMany": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "PathPattern": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "Precedence": {
+      "enum": ["closest", "aggregate", "override"],
+      "type": "string"
+    },
+    "TemplateConfig": {
+      "properties": {
+        "paths": {
+          "description": "Custom template search paths",
           "items": {
             "type": "string"
           },
           "type": ["array", "null"]
-        },
+        }
+      },
+      "type": "object"
+    },
+    "VersionedDefault": {
+      "properties": {
         "author": {
           "description": "Copyright holder name for licence files",
           "type": ["string", "null"]
@@ -30,7 +151,7 @@
           "type": ["string", "null"]
         },
         "licence": {
-          "description": "Default SPDX licence identifier",
+          "description": "Default SPDX licence expression",
           "type": ["string", "null"]
         },
         "update-manifest": {
@@ -47,95 +168,21 @@
         }
       },
       "type": "object"
-    },
-    "ScanConfig": {
-      "description": "Directories `scan` skips. Configured subdirectory paths still win on overlap.",
-      "properties": {
-        "exclude": {
-          "default": null,
-          "description": "Project-relative directories to skip while scanning",
-          "items": {
-            "type": "string"
-          },
-          "type": ["array", "null"]
-        }
-      },
-      "type": "object"
-    },
-    "SubdirConfig": {
-      "description": "Sub-directory licence override.",
-      "properties": {
-        "additional-licences": {
-          "description": "Additional SPDX licence identifiers override",
-          "items": {
-            "type": "string"
-          },
-          "type": ["array", "null"]
-        },
-        "author": {
-          "description": "Copyright holder override",
-          "type": ["string", "null"]
-        },
-        "basename": {
-          "description": "Primary licence filename basename override",
-          "type": ["string", "null"]
-        },
-        "company": {
-          "description": "Company name override",
-          "type": ["string", "null"]
-        },
-        "email": {
-          "description": "Email address override",
-          "type": ["string", "null"]
-        },
-        "format": {
-          "description": "Output format override",
-          "type": ["string", "null"]
-        },
-        "licence": {
-          "description": "SPDX licence identifier override",
-          "type": ["string", "null"]
-        },
-        "path": {
-          "description": "Relative path to the sub-directory",
-          "type": "string"
-        },
-        "update-manifest": {
-          "description": "Manifest update override",
-          "type": ["boolean", "null"]
-        },
-        "update-readme": {
-          "description": "README update override",
-          "type": ["boolean", "null"]
-        },
-        "year": {
-          "description": "Copyright year override",
-          "type": ["string", "null"]
-        }
-      },
-      "required": ["path"],
-      "type": "object"
-    },
-    "TemplateConfig": {
-      "properties": {
-        "paths": {
-          "description": "Custom template search paths",
-          "items": {
-            "type": "string"
-          },
-          "type": ["array", "null"]
-        }
-      },
-      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Configuration file for licencify",
+  "description": "Version 1 project configuration. licencify.toml extends REUSE.toml.",
   "properties": {
+    "annotations": {
+      "description": "Path annotations extending REUSE [[annotations]]",
+      "items": {
+        "$ref": "#/$defs/Annotation"
+      },
+      "type": ["array", "null"]
+    },
     "default": {
-      "$ref": "#/$defs/DefaultConfig",
+      "$ref": "#/$defs/VersionedDefault",
       "default": {
-        "additional-licences": null,
         "author": null,
         "basename": null,
         "company": null,
@@ -148,25 +195,18 @@
       },
       "description": "Default values for licence creation"
     },
-    "scan": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ScanConfig"
-        },
-        {
-          "type": "null"
-        }
-      ],
+    "ignore-patterns": {
       "default": null,
-      "description": "Scan exclusions"
-    },
-    "subdirs": {
-      "default": null,
-      "description": "Sub-directory licence overrides",
+      "description": "Project-relative patterns to ignore",
       "items": {
-        "$ref": "#/$defs/SubdirConfig"
+        "type": "string"
       },
       "type": ["array", "null"]
+    },
+    "licencify-version": {
+      "description": "Licencify extension version. Must be 1.",
+      "format": "int64",
+      "type": "integer"
     },
     "template": {
       "anyOf": [
@@ -177,10 +217,15 @@
           "type": "null"
         }
       ],
-      "default": null,
       "description": "Template configuration"
+    },
+    "version": {
+      "description": "Config schema version. Must be 1.",
+      "format": "int64",
+      "type": "integer"
     }
   },
+  "required": ["version", "licencify-version"],
   "title": "Licencify Config",
   "type": "object"
 }

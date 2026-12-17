@@ -1,31 +1,27 @@
 use crate::{
-    author, cli::LicenseFormat, config::Config, licence_name::LicenceName, licences,
-    process::RealRunner, provider::LicenseProvider, template,
+    author, cli::LicenseFormat, config::Config, licences, process::RealRunner,
+    provider::LicenseProvider, template,
 };
 use anyhow::Context;
 
 pub struct ResolvedTemplate {
     pub text: String,
+    /// Where the template text came from. Tests use this to tell bundled, cached, and custom templates apart.
+    #[allow(dead_code)]
     pub source: String,
     pub format: LicenseFormat,
 }
 
-/// Full resolved context for adding or updating a licence file.
+/// Full resolved context for rendering a licence file.
 pub struct ResolvedContext {
     pub author: String,
     pub year: String,
     pub company: Option<String>,
     pub email: Option<String>,
-    pub licence_name: LicenceName,
     pub resolved: ResolvedTemplate,
 }
 
-/// Resolve licence name from config (if configured) or locale detection.
-pub fn resolve_licence_name(config: Option<&Config>) -> LicenceName {
-    LicenceName::resolve(config.and_then(|c| c.basename_setting()))
-}
-
-/// Resolve all context needed for add/update: author, year, company, email, licence name, template.
+/// Resolve all context needed to render a licence file.
 /// Avoids redundant `LicenseProvider::load()` by reusing the provider for both
 /// `info()` and `resolve_template()`.
 pub fn resolve_context(
@@ -42,7 +38,6 @@ pub fn resolve_context(
     let year = resolve_year(cli_year, config);
     let company = cli_company.or_else(|| config.and_then(|c| c.default.company.clone()));
     let email = author::resolve_email(cli_email, config);
-    let licence_name = resolve_licence_name(config);
     let resolved = resolve_template(spdx_id, config, Some(provider), format)?;
 
     Ok(ResolvedContext {
@@ -50,7 +45,6 @@ pub fn resolve_context(
         year,
         company,
         email,
-        licence_name,
         resolved,
     })
 }
@@ -58,14 +52,15 @@ pub fn resolve_context(
 /// Stored licence id for configuration and manifests.
 pub fn canonical_licence_id(requested: &str, provider_id: &str) -> String {
     if is_proprietary_id(requested) || is_proprietary_id(provider_id) {
-        "proprietary".to_string()
+        "LicenseRef-Proprietary".to_string()
     } else {
         provider_id.to_string()
     }
 }
 
-fn is_proprietary_id(spdx_id: &str) -> bool {
+pub fn is_proprietary_id(spdx_id: &str) -> bool {
     spdx_id.eq_ignore_ascii_case("proprietary")
+        || spdx_id.eq_ignore_ascii_case("LicenseRef-Proprietary")
 }
 
 /// Resolve custom, SPDX detail, and bundled templates in source and format order.
@@ -76,9 +71,12 @@ pub fn resolve_template(
     format: &LicenseFormat,
 ) -> anyhow::Result<ResolvedTemplate> {
     validate_template_id(spdx_id)?;
-    reject_proprietary_extras(spdx_id, config)?;
     let proprietary = is_proprietary_id(spdx_id);
-    let template_id = if proprietary { "proprietary" } else { spdx_id };
+    let template_id = if proprietary {
+        "LicenseRef-Proprietary"
+    } else {
+        spdx_id
+    };
     let html_format = !matches!(format, LicenseFormat::Txt);
     let template_format = if html_format { "html" } else { "txt" };
 
@@ -137,7 +135,9 @@ pub fn resolve_template(
     }
 
     if html_format {
-        eprintln!("Warning: no HTML template for {spdx_id}; writing plain text instead.");
+        crate::config::warn(format!(
+            "no HTML template for {spdx_id}; writing plain text instead."
+        ));
         if let Some((text, source)) = find_custom_template(spdx_id, "txt", config)? {
             return Ok(resolved(text, source, &LicenseFormat::Txt));
         }
@@ -175,21 +175,6 @@ fn resolved(text: String, source: String, format: &LicenseFormat) -> ResolvedTem
     }
 }
 
-fn reject_proprietary_extras(spdx_id: &str, config: Option<&Config>) -> anyhow::Result<()> {
-    let Some(config) = config else {
-        return Ok(());
-    };
-    let extras = config.default.additional_licences.as_deref().unwrap_or(&[]);
-    let requested_proprietary = is_proprietary_id(spdx_id);
-    let extra_proprietary = extras.iter().any(|id| is_proprietary_id(id));
-    if extra_proprietary || (requested_proprietary && !extras.is_empty()) {
-        anyhow::bail!(
-            "Invalid effective configuration: proprietary cannot be combined with open-source additional licences"
-        );
-    }
-    Ok(())
-}
-
 fn validate_template_id(spdx_id: &str) -> anyhow::Result<()> {
     anyhow::ensure!(
         !spdx_id.is_empty()
@@ -203,6 +188,27 @@ fn validate_template_id(spdx_id: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn template_filename(spdx_id: &str, format: &str) -> String {
+    if format == "html" {
+        format!("{spdx_id}.html.tera")
+    } else {
+        format!("{spdx_id}.tera")
+    }
+}
+
+fn legacy_template_filename(spdx_id: &str, format: &str) -> String {
+    let legacy = if spdx_id.eq_ignore_ascii_case("LicenseRef-Proprietary") {
+        "proprietary".to_string()
+    } else {
+        spdx_id.to_ascii_lowercase()
+    };
+    if format == "html" {
+        format!("{legacy}.html.tera")
+    } else {
+        format!("{legacy}.tera")
+    }
+}
+
 fn find_custom_template(
     spdx_id: &str,
     format: &str,
@@ -211,11 +217,8 @@ fn find_custom_template(
     use crate::fs::global_fs;
     use std::path::PathBuf;
 
-    let filename = if format == "html" {
-        format!("{spdx_id}.html.tera")
-    } else {
-        format!("{spdx_id}.tera")
-    };
+    let filename = template_filename(spdx_id, format);
+    let legacy_filename = legacy_template_filename(spdx_id, format);
     let fs = global_fs();
     let project_dir = project_template_dir()?;
     let global_dir = Config::global_path()?
@@ -223,12 +226,21 @@ fn find_custom_template(
         .context("Could not determine global template directory")?
         .join("templates");
     for (dir, source) in [(project_dir, "project"), (global_dir, "global")] {
-        let path = dir.join(&filename);
-        if fs.exists(&path) {
-            let text = fs.read_to_string(&path).with_context(|| {
-                format!("Failed to read {source} custom template {}", path.display())
-            })?;
-            return Ok(Some((text, format!("{source} custom ({})", dir.display()))));
+        for candidate in [&filename, &legacy_filename] {
+            let path = dir.join(candidate);
+            if fs.exists(&path) {
+                let text = fs.read_to_string(&path).with_context(|| {
+                    format!("Failed to read {source} custom template {}", path.display())
+                })?;
+                if candidate == &legacy_filename && candidate != &filename {
+                    crate::config::warn(format!(
+                        "Legacy custom template filename {}; rename to {}",
+                        path.display(),
+                        dir.join(&filename).display()
+                    ));
+                }
+                return Ok(Some((text, format!("{source} custom ({})", dir.display()))));
+            }
         }
     }
 
@@ -238,16 +250,21 @@ fn find_custom_template(
     {
         for dir in paths {
             let dir = PathBuf::from(dir);
-            let path = dir.join(if format == "html" {
-                format!("{spdx_id}.html.tera")
-            } else {
-                format!("{spdx_id}.tera")
-            });
-            if fs.exists(&path) {
-                let text = fs.read_to_string(&path).with_context(|| {
-                    format!("Failed to read custom template {}", path.display())
-                })?;
-                return Ok(Some((text, format!("custom ({})", dir.display()))));
+            for candidate in [&filename, &legacy_filename] {
+                let path = dir.join(candidate);
+                if fs.exists(&path) {
+                    let text = fs.read_to_string(&path).with_context(|| {
+                        format!("Failed to read custom template {}", path.display())
+                    })?;
+                    if candidate == &legacy_filename && candidate != &filename {
+                        crate::config::warn(format!(
+                            "Legacy custom template filename {}; rename to {}",
+                            path.display(),
+                            dir.join(&filename).display()
+                        ));
+                    }
+                    return Ok(Some((text, format!("custom ({})", dir.display()))));
+                }
             }
         }
     }
@@ -263,7 +280,12 @@ fn project_template_dir() -> anyhow::Result<std::path::PathBuf> {
 }
 
 fn bundled_template(spdx_id: &str, format: &str) -> Option<String> {
-    let templates = licences::get(&spdx_id.to_lowercase())?;
+    let key = if spdx_id.eq_ignore_ascii_case("LicenseRef-Proprietary") {
+        "proprietary".to_string()
+    } else {
+        spdx_id.to_lowercase()
+    };
+    let templates = licences::get(&key)?;
     let text = if format == "html" {
         templates.html
     } else {
@@ -281,7 +303,9 @@ fn resolve_bundled_or_fallback(
         if let Some(text) = bundled_template(spdx_id, "html") {
             return Ok(resolved(text, "built-in".to_string(), format));
         }
-        eprintln!("Warning: no HTML template for {spdx_id}; writing plain text instead.");
+        crate::config::warn(format!(
+            "no HTML template for {spdx_id}; writing plain text instead."
+        ));
         if let Some((text, source)) = find_custom_template(spdx_id, "txt", config)? {
             return Ok(resolved(text, source, &LicenseFormat::Txt));
         }
@@ -428,7 +452,7 @@ mod tests {
     fn canonical_licence_id_keeps_proprietary() {
         assert_eq!(
             canonical_licence_id("proprietary", "proprietary"),
-            "proprietary"
+            "LicenseRef-Proprietary"
         );
         assert_eq!(canonical_licence_id("MIT", "MIT"), "MIT");
     }
@@ -487,22 +511,5 @@ mod tests {
         assert!(bundled.text.contains("All Rights Reserved"));
         assert!(!bundled.text.contains("cached notice"));
         assert_eq!(bundled.source, "built-in");
-    }
-
-    #[test]
-    fn proprietary_cannot_combine_with_open_source_extras() {
-        let mut config = Config::default();
-        config.default.additional_licences = Some(vec!["Apache-2.0".into()]);
-        let error = resolve_template("proprietary", Some(&config), None, &LicenseFormat::Txt)
-            .err()
-            .expect("proprietary extras rejected");
-        assert!(error.to_string().contains("proprietary"), "{error}");
-
-        config.default.license = Some("MIT".into());
-        config.default.additional_licences = Some(vec!["proprietary".into()]);
-        let error = resolve_template("MIT", Some(&config), None, &LicenseFormat::Txt)
-            .err()
-            .expect("proprietary extra rejected");
-        assert!(error.to_string().contains("proprietary"), "{error}");
     }
 }

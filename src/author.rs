@@ -102,10 +102,6 @@ mod tests {
         fn run_command(&self, _program: &str, _args: &[&str]) -> Option<Output> {
             self.output.clone()
         }
-
-        fn exit(&self, _code: i32) -> ! {
-            panic!("exit called in test");
-        }
     }
 
     #[test]
@@ -146,8 +142,6 @@ mod tests {
                 ..Default::default()
             },
             template: None,
-            subdirs: None,
-            scan: None,
         };
         let resolver = ConfigAuthorResolver;
         let result = resolver.resolve(Some(&config));
@@ -170,8 +164,6 @@ mod tests {
                 ..Default::default()
             },
             template: None,
-            subdirs: None,
-            scan: None,
         };
         let resolver = ConfigAuthorResolver;
         let result = resolver.resolve(Some(&config));

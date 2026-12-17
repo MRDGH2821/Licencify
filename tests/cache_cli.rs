@@ -68,6 +68,15 @@ impl MockSpdxServer {
                 let current_index = index_body.read().unwrap().clone();
                 ("200 OK", current_index)
             }
+            "/exceptions.json" => (
+                "200 OK",
+                r#"{"exceptionListVersion":"3.28.0","exceptions":[{"licenseExceptionId":"Classpath-exception-2.0","name":"Classpath exception 2.0"}]}"#
+                    .to_string(),
+            ),
+            "/exceptions/Classpath-exception-2.0.json" => (
+                "200 OK",
+                r#"{"licenseExceptionId":"Classpath-exception-2.0","name":"Classpath exception 2.0","licenseExceptionText":"Classpath exception test body"}"#.to_string(),
+            ),
             "/MIT.json" => (
                 "200 OK",
                 r#"{"licenseId":"MIT","name":"MIT License","licenseText":"MIT test body","licenseTextHtml":"<p>MIT test html</p>"}"#.to_string(),
@@ -163,6 +172,48 @@ fn stderr_text(output: &std::process::Output) -> String {
 }
 
 #[test]
+fn cache_update_and_fetch_can_print_json() {
+    let env = TestEnv::new();
+    let index =
+        r#"{"licenseListVersion":"3.29.0","licenses":[{"licenseId":"MIT","name":"MIT License"}]}"#
+            .to_string();
+    let server = MockSpdxServer::new(Arc::new(std::sync::RwLock::new(index)));
+
+    let updated = env.run(&["--json", "cache", "update"], Some(&server.url()));
+    assert!(updated.status.success(), "{}", stderr_text(&updated));
+    let update_body: serde_json::Value =
+        serde_json::from_str(stdout_text(&updated).trim()).unwrap();
+    assert_eq!(update_body["licences"], 1);
+
+    let fetched = env.run(&["--json", "cache", "fetch", "MIT"], Some(&server.url()));
+    assert!(fetched.status.success(), "{}", stderr_text(&fetched));
+    let fetch_body: serde_json::Value = serde_json::from_str(stdout_text(&fetched).trim()).unwrap();
+    assert_eq!(fetch_body["id"], "MIT");
+    assert_eq!(fetch_body["fetched"], true);
+}
+
+#[test]
+fn cache_update_refreshes_license_and_exception_indexes() {
+    let env = TestEnv::new();
+    let spdx_dir = env.spdx_cache_dir();
+    let index =
+        r#"{"licenseListVersion":"3.29.0","licenses":[{"licenseId":"MIT","name":"MIT License"}]}"#
+            .to_string();
+    let server = MockSpdxServer::new(Arc::new(std::sync::RwLock::new(index)));
+
+    let out = env.run(&["cache", "update"], Some(&server.url()));
+    assert!(out.status.success(), "{}", stderr_text(&out));
+
+    assert!(spdx_dir.join("licenses.json").exists());
+    assert!(spdx_dir.join("exceptions.json").exists());
+    assert!(
+        fs::read_to_string(spdx_dir.join("exceptions.json"))
+            .unwrap()
+            .contains("Classpath-exception-2.0")
+    );
+}
+
+#[test]
 fn bare_cache_prints_directory_file_count_and_size() {
     let env = TestEnv::new();
     let spdx_dir = env.spdx_cache_dir();
@@ -230,10 +281,15 @@ fn cache_update_refreshes_index_and_does_not_download_bodies() {
         .unwrap()
         .filter_map(|e| e.ok().map(|e| e.path()))
         .collect();
+    assert!(entries.contains(&licenses_json), "licenses.json must exist");
+    assert!(
+        spdx_dir.join("exceptions.json").exists(),
+        "exceptions.json must exist"
+    );
     assert_eq!(
-        entries,
-        vec![licenses_json.clone()],
-        "cache update must only download licenses.json and not bodies"
+        entries.len(),
+        2,
+        "cache update must download only the two indexes and not bodies"
     );
 
     // 2. Refresh index with updated content on server
@@ -252,7 +308,9 @@ fn cache_update_refreshes_index_and_does_not_download_bodies() {
         .unwrap()
         .filter_map(|e| e.ok().map(|e| e.path()))
         .collect();
-    assert_eq!(entries2, vec![licenses_json]);
+    assert!(entries2.contains(&licenses_json));
+    assert!(spdx_dir.join("exceptions.json").exists());
+    assert_eq!(entries2.len(), 2);
 }
 
 #[test]
@@ -385,8 +443,20 @@ fn cache_clear_removes_only_spdx_cache_directory() {
     let sibling_file = licencify_parent.join("unrelated_config.toml");
     fs::write(&sibling_file, "key = 'value'").unwrap();
 
+    let refused = env.run(&["cache", "clear"], None);
+    assert_eq!(refused.status.code(), Some(2), "{}", stderr_text(&refused));
+    assert!(
+        stderr_text(&refused).contains("--yes"),
+        "{}",
+        stderr_text(&refused)
+    );
+    assert!(
+        spdx_dir.exists(),
+        "cache clear without confirmation must keep the cache"
+    );
+
     // Run cache clear
-    let out = env.run(&["cache", "clear"], None);
+    let out = env.run(&["cache", "clear", "--yes"], None);
     assert!(out.status.success(), "{}", stderr_text(&out));
     let text = stdout_text(&out);
     assert!(text.contains("Cleared 2 cached SPDX responses from"));

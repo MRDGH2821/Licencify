@@ -1,3 +1,4 @@
+use anyhow::Context;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
@@ -48,6 +49,56 @@ pub trait Fs: Send + Sync {
     }
 }
 
+fn parent_dir(path: &Path) -> &Path {
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
+}
+
+/// Write `bytes` to a sibling temporary file, then rename it over `path`.
+/// A failure before the rename leaves any existing target untouched.
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let file_name = path.file_name().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "path has no file name")
+    })?;
+    let tmp = parent_dir(path).join(format!(
+        ".{}.{}.{}.licencify-tmp",
+        file_name.to_string_lossy(),
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or(0)
+    ));
+    let write_result = (|| {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        std::io::Write::write_all(&mut file, bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+    if write_result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    write_result
+}
+
+pub(crate) fn write_project_file(root: &Path, rel: &str, contents: &str) -> anyhow::Result<()> {
+    let path = root.join(rel);
+    if let Some(parent) = path.parent() {
+        global_fs()
+            .create_dir_all(parent)
+            .with_context(|| format!("could not create {}", parent.display()))?;
+    }
+    global_fs()
+        .write(&path, contents)
+        .with_context(|| format!("could not write {rel}"))
+}
+
 /// Real filesystem — delegates to `std::fs`.
 pub struct RealFs;
 
@@ -57,7 +108,7 @@ impl Fs for RealFs {
     }
 
     fn write(&self, path: &Path, contents: &str) -> std::io::Result<()> {
-        std::fs::write(path, contents)
+        write_atomic(path, contents.as_bytes())
     }
 
     fn exists(&self, path: &Path) -> bool {

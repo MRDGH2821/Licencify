@@ -1,7 +1,35 @@
 [project]
 docs_dir = "docs/src"
+nav = [
+  { "Home" = "index.md" },
+  { "Tutorials" = [
+    { "Install" = "tutorial/install.md" },
+    { "Quick start" = "tutorial/quickstart.md" },
+    { "Confirm a release" = "tutorial/verify-release.md" }
+  ] },
+  { "How-to guides" = [
+    { "Overview" = "how-to/index.md" },
+    { "Start a project" = "how-to/init.md" },
+    { "Annotate files" = "how-to/annotate.md" },
+    { "Check compliance" = "how-to/check.md" },
+    { "Write an SPDX report" = "how-to/report.md" },
+    { "Synchronise REUSE.toml" = "how-to/sync.md" },
+    { "Nest configuration" = "how-to/nested-configuration.md" },
+    { "Migrate configuration" = "how-to/migrate.md" }
+  ] },
+  { "Reference" = [
+    { "Overview" = "reference/index.md" },
+    { "Command line" = "reference/cli.md" },
+    { "SPDX cache" = "reference/cache.md" },
+    { "README command" = "reference/readme.md" },
+    { "Configuration schema" = "reference/schema.md" },
+    { "Custom templates" = "reference/templates.md" },
+    { "Package manifests" = "reference/manifests.md" }
+  ] },
+  { "Explanation" = [{ "Decisions" = "explanation/decisions.md" }] }
+]
 site_name = "Licencify"
-site_url = "mrdgh2821.github.io/Licencify"
+site_url = "https://mrdgh2821.github.io/Licencify/"
 
 [project.markdown_extensions]
 abbr = {}

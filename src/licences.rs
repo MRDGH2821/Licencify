@@ -12,8 +12,8 @@ static TEMPLATES: LazyLock<HashMap<&'static str, TemplateSet>> = LazyLock::new(|
     m.insert(
         "mit",
         TemplateSet {
-            txt: include_str!("../templates/licence/mit.tera"),
-            html: include_str!("../templates/licence/mit.html.tera"),
+            txt: include_str!("../templates/licence/MIT.tera"),
+            html: include_str!("../templates/licence/MIT.html.tera"),
         },
     );
     m.insert(
@@ -26,85 +26,85 @@ static TEMPLATES: LazyLock<HashMap<&'static str, TemplateSet>> = LazyLock::new(|
     m.insert(
         "gpl-3.0-only",
         TemplateSet {
-            txt: include_str!("../templates/licence/gpl-3.0-only.tera"),
-            html: include_str!("../templates/licence/gpl-3.0-only.html.tera"),
+            txt: include_str!("../templates/licence/GPL-3.0-only.tera"),
+            html: include_str!("../templates/licence/GPL-3.0-only.html.tera"),
         },
     );
     m.insert(
         "gpl-2.0-only",
         TemplateSet {
-            txt: include_str!("../templates/licence/gpl-2.0-only.tera"),
-            html: include_str!("../templates/licence/gpl-2.0-only.html.tera"),
+            txt: include_str!("../templates/licence/GPL-2.0-only.tera"),
+            html: include_str!("../templates/licence/GPL-2.0-only.html.tera"),
         },
     );
     m.insert(
         "agpl-3.0-only",
         TemplateSet {
-            txt: include_str!("../templates/licence/agpl-3.0-only.tera"),
-            html: include_str!("../templates/licence/agpl-3.0-only.html.tera"),
+            txt: include_str!("../templates/licence/AGPL-3.0-only.tera"),
+            html: include_str!("../templates/licence/AGPL-3.0-only.html.tera"),
         },
     );
     m.insert(
         "lgpl-3.0-only",
         TemplateSet {
-            txt: include_str!("../templates/licence/lgpl-3.0-only.tera"),
-            html: include_str!("../templates/licence/lgpl-3.0-only.html.tera"),
+            txt: include_str!("../templates/licence/LGPL-3.0-only.tera"),
+            html: include_str!("../templates/licence/LGPL-3.0-only.html.tera"),
         },
     );
     m.insert(
         "bsd-2-clause",
         TemplateSet {
-            txt: include_str!("../templates/licence/bsd-2-clause.tera"),
-            html: include_str!("../templates/licence/bsd-2-clause.html.tera"),
+            txt: include_str!("../templates/licence/BSD-2-Clause.tera"),
+            html: include_str!("../templates/licence/BSD-2-Clause.html.tera"),
         },
     );
     m.insert(
         "bsd-3-clause",
         TemplateSet {
-            txt: include_str!("../templates/licence/bsd-3-clause.tera"),
-            html: include_str!("../templates/licence/bsd-3-clause.html.tera"),
+            txt: include_str!("../templates/licence/BSD-3-Clause.tera"),
+            html: include_str!("../templates/licence/BSD-3-Clause.html.tera"),
         },
     );
     m.insert(
         "mpl-2.0",
         TemplateSet {
-            txt: include_str!("../templates/licence/mpl-2.0.tera"),
-            html: include_str!("../templates/licence/mpl-2.0.html.tera"),
+            txt: include_str!("../templates/licence/MPL-2.0.tera"),
+            html: include_str!("../templates/licence/MPL-2.0.html.tera"),
         },
     );
     m.insert(
         "unlicense",
         TemplateSet {
-            txt: include_str!("../templates/licence/unlicense.tera"),
-            html: include_str!("../templates/licence/unlicense.html.tera"),
+            txt: include_str!("../templates/licence/Unlicense.tera"),
+            html: include_str!("../templates/licence/Unlicense.html.tera"),
         },
     );
     m.insert(
         "cc0-1.0",
         TemplateSet {
-            txt: include_str!("../templates/licence/cc0-1.0.tera"),
-            html: include_str!("../templates/licence/cc0-1.0.html.tera"),
+            txt: include_str!("../templates/licence/CC0-1.0.tera"),
+            html: include_str!("../templates/licence/CC0-1.0.html.tera"),
         },
     );
     m.insert(
         "isc",
         TemplateSet {
-            txt: include_str!("../templates/licence/isc.tera"),
-            html: include_str!("../templates/licence/isc.html.tera"),
+            txt: include_str!("../templates/licence/ISC.tera"),
+            html: include_str!("../templates/licence/ISC.html.tera"),
         },
     );
     m.insert(
         "wtfpl",
         TemplateSet {
-            txt: include_str!("../templates/licence/wtfpl.tera"),
-            html: include_str!("../templates/licence/wtfpl.html.tera"),
+            txt: include_str!("../templates/licence/WTFPL.tera"),
+            html: include_str!("../templates/licence/WTFPL.html.tera"),
         },
     );
     m.insert(
         "proprietary",
         TemplateSet {
-            txt: include_str!("../templates/licence/proprietary.tera"),
-            html: include_str!("../templates/licence/proprietary.html.tera"),
+            txt: include_str!("../templates/licence/LicenseRef-Proprietary.tera"),
+            html: include_str!("../templates/licence/LicenseRef-Proprietary.html.tera"),
         },
     );
     m
