@@ -1,3 +1,4 @@
+use anyhow::Context;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
@@ -84,6 +85,18 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     write_result
+}
+
+pub(crate) fn write_project_file(root: &Path, rel: &str, contents: &str) -> anyhow::Result<()> {
+    let path = root.join(rel);
+    if let Some(parent) = path.parent() {
+        global_fs()
+            .create_dir_all(parent)
+            .with_context(|| format!("could not create {}", parent.display()))?;
+    }
+    global_fs()
+        .write(&path, contents)
+        .with_context(|| format!("could not write {rel}"))
 }
 
 /// Real filesystem — delegates to `std::fs`.
