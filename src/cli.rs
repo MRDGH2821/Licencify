@@ -183,6 +183,14 @@ pub enum Commands {
         #[arg(long)]
         override_reuse: bool,
 
+        /// Add the licence and keep the copyright and licence lines already in the file.
+        #[arg(long, conflicts_with = "replace")]
+        augment: bool,
+
+        /// Replace copyright and licence lines. The preview shows the old and new values.
+        #[arg(long, conflicts_with = "augment")]
+        replace: bool,
+
         /// Show the planned writes and do not change files.
         #[arg(short = 'n', long)]
         dry_run: bool,

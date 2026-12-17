@@ -10,6 +10,8 @@ pub fn cmd_annotate(
     copyright: Option<String>,
     style: AnnotateStyle,
     override_reuse: bool,
+    augment: bool,
+    replace: bool,
     dry_run: bool,
     yes: bool,
 ) -> anyhow::Result<()> {
@@ -21,6 +23,8 @@ pub fn cmd_annotate(
         copyright,
         style,
         override_reuse,
+        augment,
+        replace,
         dry_run,
         yes,
     })
