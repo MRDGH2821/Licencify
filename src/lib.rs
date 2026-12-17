@@ -6,6 +6,7 @@ mod detect;
 pub mod fs;
 mod licence_name;
 mod licences;
+mod nested_config;
 mod process;
 mod project;
 mod provider;

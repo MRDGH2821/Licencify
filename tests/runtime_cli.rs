@@ -115,7 +115,7 @@ fn verbose_and_quiet_are_global_and_mutually_exclusive() {
     fs::create_dir_all(project.root.join(".config/licencify")).unwrap();
     fs::write(
         project.root.join(".config/licencify/config.toml"),
-        "[default]\nauthor = \"Ada Lovelace\"\n",
+        "version = 1\nlicencify-version = 1\n\n[default]\nauthor = \"Ada Lovelace\"\n",
     )
     .unwrap();
     let verbose = project.run(&["--verbose", "config", "list"]);

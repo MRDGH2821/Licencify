@@ -1,16 +1,20 @@
-use crate::{
-    cli::ConfigAction,
-    config::{CONFIG_KEYS, Config},
-    fs::global_fs,
-};
+use crate::{cli::ConfigAction, config::Config, fs::global_fs};
 use anyhow::{Context, Result};
 
 pub fn cmd_config(action: ConfigAction) -> Result<()> {
     match action {
         ConfigAction::Init => cmd_config_init(),
-        ConfigAction::Get { key } => cmd_config_get(&key),
-        ConfigAction::List => cmd_config_list(),
-        ConfigAction::Set { assignment } => cmd_config_set(&assignment),
+        ConfigAction::Get { key, path } => cmd_config_get(&key, path.as_deref()),
+        ConfigAction::List { path } => cmd_config_list(path.as_deref()),
+        ConfigAction::Set {
+            assignment,
+            annotation,
+            local,
+            global,
+        } => cmd_config_set(&assignment, annotation.as_deref(), local, global),
+        ConfigAction::Migrate { dry_run, yes } => {
+            crate::nested_config::migrate(dry_run, yes, crate::config::invocation().json)
+        }
     }
 }
 
@@ -26,71 +30,27 @@ fn cmd_config_init() -> Result<()> {
     Ok(())
 }
 
-fn cmd_config_get(key: &str) -> Result<()> {
-    let config = Config::load_effective(None)?;
-    let known = CONFIG_KEYS.contains(&key);
-    let value = known.then(|| config_value(&config, key)).flatten();
-    if crate::config::invocation().json {
-        println!(
-            "{}",
-            serde_json::json!({
-                "key": key,
-                "value": value,
-            })
-        );
-    } else if known {
-        println!("{}", value.unwrap_or_else(|| "(not set)".into()));
-    }
-    if !known {
-        crate::config::warn(format!("unknown config key `{key}`; ignored"));
-    }
-    Ok(())
+fn cmd_config_get(key: &str, path: Option<&str>) -> Result<()> {
+    crate::nested_config::get(key, path)
 }
 
-fn cmd_config_list() -> Result<()> {
-    let fs = global_fs();
-    for (name, path) in [
-        ("Global", Config::global_path()?),
-        ("Project", Config::project_path()?),
-        ("Local", Config::local_path()?),
-    ] {
-        println!(
-            "{name} config: {} {}",
-            if fs.exists(&path) { "✓" } else { "✗" },
-            path.display()
-        );
-    }
-    let config = Config::load_effective(None)?;
-    println!("[default]");
-    print!("{}", toml::to_string(&config.default)?);
-    Ok(())
+fn cmd_config_list(path: Option<&str>) -> Result<()> {
+    crate::nested_config::list(path)
 }
 
-fn cmd_config_set(assignment: &str) -> Result<()> {
+fn cmd_config_set(
+    assignment: &str,
+    annotation: Option<&str>,
+    local: bool,
+    global: bool,
+) -> Result<()> {
     let (key, value) = assignment
         .split_once('=')
         .context("Expected config assignment in the form <option>=<value>")?;
-    if Config::set_value(key, value)? {
+    if crate::nested_config::set_value(key, value, annotation, local, global)? {
         println!("Updated configuration `{key}`");
     }
     Ok(())
-}
-
-fn config_value(config: &Config, key: &str) -> Option<String> {
-    let default = &config.default;
-    Some(match key {
-        "author" => default.author.as_deref()?.to_owned(),
-        "company" => default.company.as_deref()?.to_owned(),
-        "email" => default.email.as_deref()?.to_owned(),
-        "licence" => default.license.as_deref()?.to_owned(),
-        "format" => default.format.as_deref()?.to_owned(),
-        "year" => default.year.as_deref()?.to_owned(),
-        "basename" => default.basename.as_deref()?.to_owned(),
-        "update-readme" => default.update_readme?.to_string(),
-        "update-manifest" => default.update_manifest?.to_string(),
-        "additional-licences" => format!("{:?}", default.additional_licences.as_ref()?),
-        _ => return None,
-    })
 }
 
 #[cfg(test)]
@@ -120,7 +80,7 @@ mod tests {
         let _guard = FsGuard::new();
         let fs = Arc::new(MemFs::new()) as Arc<dyn crate::fs::Fs>;
         crate::fs::set_global_fs(fs.clone());
-        let result = cmd_config(ConfigAction::List);
+        let result = cmd_config(ConfigAction::List { path: None });
         assert!(result.is_ok());
     }
 }

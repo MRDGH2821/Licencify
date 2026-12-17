@@ -309,7 +309,7 @@ pub fn format_setting_sources(sources: &[FieldSource]) -> Vec<String> {
     lines
 }
 
-fn normalize_subdir_path(raw: &str) -> Result<String> {
+pub(crate) fn normalize_subdir_path(raw: &str) -> Result<String> {
     let raw = raw.replace('\\', "/");
     let path = Path::new(&raw);
     if path.is_absolute() {
@@ -337,7 +337,7 @@ fn normalize_subdir_path(raw: &str) -> Result<String> {
     Ok(normalized)
 }
 
-fn relative_within_root(root: &Path, cwd: &Path) -> Result<String> {
+pub(crate) fn relative_within_root(root: &Path, cwd: &Path) -> Result<String> {
     if let Some(relative) = strip_relative(root, cwd) {
         return Ok(relative);
     }
@@ -930,7 +930,7 @@ impl Config {
         } else {
             let mut found = None;
             for ancestor in cwd.ancestors() {
-                if global_fs().exists(&ancestor.join(".config/licencify/config.toml")) {
+                if crate::nested_config::directory_has_shared_config(ancestor) {
                     found = Some(ancestor.to_path_buf());
                 }
             }
@@ -980,9 +980,18 @@ impl Config {
 
     fn warn_unknown(value: &toml::Value, path: &std::path::Path, global: bool) {
         let allowed_top = if global {
-            &["default", "template"][..]
+            &["default", "template", "version", "licencify-version"][..]
         } else {
-            &["default", "template", "subdirs", "scan"][..]
+            &[
+                "default",
+                "template",
+                "subdirs",
+                "scan",
+                "version",
+                "licencify-version",
+                "ignore-patterns",
+                "annotations",
+            ][..]
         };
         if let Some(table) = value.as_table() {
             for key in table
@@ -1311,7 +1320,10 @@ impl Config {
         let doc: toml_edit::DocumentMut = toml::to_string_pretty(self)?
             .parse()
             .context("Failed to parse serialized config")?;
-        let mut output = format!("#:schema {}\n\n", Self::SCHEMA_URL);
+        let mut output = format!(
+            "#:schema {}\n\nversion = 1\nlicencify-version = 1\n\n",
+            Self::SCHEMA_URL
+        );
         output.push_str(&doc.to_string());
         fs.write(path, &output)
             .with_context(|| format!("Failed to write config file: {}", path.display()))
@@ -1532,10 +1544,7 @@ impl Config {
     }
 
     pub fn schema_json() -> Result<String> {
-        let mut json = serde_json::to_string_pretty(&schemars::schema_for!(Config))
-            .context("Failed to serialize JSON schema")?;
-        json.push('\n');
-        Ok(json)
+        crate::nested_config::schema_json()
     }
 }
 

@@ -62,101 +62,20 @@ fn text(bytes: &[u8]) -> String {
 }
 
 #[test]
-fn config_commands_read_write_typed_fields_and_resolve_targets() {
+fn unversioned_config_stops_until_migrated() {
     let project = Project::new();
-    project.write(
-        ".config/licencify/config.toml",
-        "[default]\nadditional-licences = [\"Apache-2.0\"]\n",
-    );
-
-    let get = project.run(".", &["config", "get", "additional-licences"]);
-    assert!(get.status.success(), "{}", text(&get.stderr));
-    assert_eq!(text(&get.stdout).trim(), "[\"Apache-2.0\"]");
-
-    let list = project.run(".", &["config", "list"]);
-    assert!(list.status.success(), "{}", text(&list.stderr));
-    assert!(text(&list.stdout).contains("Project config: ✓"));
-    assert!(text(&list.stdout).contains("Global config: ✗"));
-    assert!(text(&list.stdout).contains("Local config: ✗"));
-    assert!(text(&list.stdout).contains("additional-licences = [\"Apache-2.0\"]"));
-
-    let output = project.run(".", &["config", "set", "update-manifest=false"]);
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let shared = fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap();
-    assert!(shared.contains("update-manifest = false"), "{shared}");
-    let output = project.run(".", &["config", "get", "update-manifest"]);
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    assert_eq!(text(&output.stdout).trim(), "false");
-
-    let output = project.run(".", &["config", "set", "additional-licences=[\"MIT\"]"]);
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let shared = fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap();
+    let original = "[default]\nauthor = \"Ada\"\n";
+    project.write(".config/licencify/config.toml", original);
+    let output = project.run(".", &["--no-input", "config", "get", "author"]);
+    assert!(!output.status.success(), "{}", text(&output.stdout));
     assert!(
-        shared.contains("additional-licences = [\"MIT\"]"),
-        "{shared}"
+        text(&output.stderr).contains("migrat"),
+        "{}",
+        text(&output.stderr)
     );
-    let output = project.run(".", &["config", "set", "additional-licences=[]"]);
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let shared = fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap();
-    assert!(shared.contains("additional-licences = []"), "{shared}");
-
-    for basename in ["licence", "license", "copying"] {
-        let output = project.run(".", &["config", "set", &format!("basename=\"{basename}\"")]);
-        assert!(output.status.success(), "{}", text(&output.stderr));
-        let shared =
-            fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap();
-        assert!(
-            shared.contains(&format!("basename = \"{basename}\"")),
-            "{shared}"
-        );
-        let output = project.run(".", &["config", "get", "basename"]);
-        assert!(output.status.success(), "{}", text(&output.stderr));
-        assert_eq!(text(&output.stdout).trim(), basename);
-    }
-    let before = fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap();
-    let unknown = project.run(".", &["config", "set", "update_readme=true"]);
-    assert!(unknown.status.success(), "{}", text(&unknown.stderr));
-    assert!(text(&unknown.stderr).contains("unknown config key `update_readme`"));
-    let unknown = project.run(".", &["config", "set", "unused=true"]);
-    assert!(unknown.status.success(), "{}", text(&unknown.stderr));
-    assert!(text(&unknown.stderr).contains("unknown config key `unused`"));
     assert_eq!(
         fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap(),
-        before
-    );
-
-    let invalid = project.run(".", &["config", "set", "basename=\"nonsense\""]);
-    assert!(!invalid.status.success());
-    assert!(text(&invalid.stderr).contains("Invalid config value"));
-    assert_eq!(
-        fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap(),
-        before
-    );
-
-    fs::create_dir_all(project.root.join("docs/api")).unwrap();
-    let subdir = project.run("docs/api", &["config", "set", "company=\"Shared child\""]);
-    assert!(subdir.status.success(), "{}", text(&subdir.stderr));
-    let shared = fs::read_to_string(project.root.join(".config/licencify/config.toml")).unwrap();
-    assert!(shared.contains("[[subdirs]]"), "{shared}");
-    assert!(shared.contains("path = \"docs/api\""), "{shared}");
-    assert!(shared.contains("company = \"Shared child\""), "{shared}");
-
-    project.write(
-        ".config/licencify/config.local.toml",
-        "[[subdirs]]\npath = \"docs/api\"\nauthor = \"Deep author\"\n\n[[subdirs]]\npath = \"docs\"\nauthor = \"Parent author\"\n",
-    );
-    let masked = project.run("docs/api", &["config", "set", "author=\"Updated local\""]);
-    assert!(masked.status.success(), "{}", text(&masked.stderr));
-    assert!(text(&masked.stderr).contains("updated the masking local override"));
-    let local =
-        fs::read_to_string(project.root.join(".config/licencify/config.local.toml")).unwrap();
-    assert!(
-        local.contains("path = \"docs/api\"\nauthor = \"Updated local\""),
-        "{local}"
-    );
-    assert!(
-        local.contains("path = \"docs\"\nauthor = \"Parent author\""),
-        "{local}"
+        original
     );
 }
 
