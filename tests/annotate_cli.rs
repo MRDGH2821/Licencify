@@ -483,3 +483,70 @@ fn annotate_preserves_copyright_and_rejects_licence_lists() {
     );
     assert!(!project.root.join("LICENSES/Apache-2.0.txt").exists());
 }
+
+#[test]
+fn annotate_previews_changes_and_accepts_git_author_explicitly() {
+    let project = Project::git();
+    write(&project.root, "src/foo.rs", "fn foo() {}\n");
+    let before = fs::read(project.root.join("src/foo.rs")).unwrap();
+    let preview = project.run(&[
+        "--json",
+        "annotate",
+        "src/foo.rs",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--dry-run",
+    ]);
+    assert_eq!(code(&preview), 0, "{}", text(&preview.stderr));
+    let stdout = text(&preview.stdout);
+    assert!(stdout.contains("\"dry_run\":true"), "{stdout}");
+    assert!(stdout.contains("src/foo.rs"), "{stdout}");
+    assert_eq!(fs::read(project.root.join("src/foo.rs")).unwrap(), before);
+    assert!(!project.root.join("LICENSES/MIT.txt").exists());
+
+    fs::write(
+        project.parent.join("gitconfig"),
+        "[user]\n\tname = Ada Lovelace\n\temail = ada@example.com\n",
+    )
+    .unwrap();
+    write(&project.root, "src/git.rs", "fn git_name() {}\n");
+    let refused = project.run(&[
+        "--no-input",
+        "annotate",
+        "src/git.rs",
+        "--licence",
+        "MIT",
+        "--year",
+        "2026",
+    ]);
+    assert_eq!(code(&refused), 2, "{}", text(&refused.stdout));
+    assert!(
+        text(&refused.stderr).contains("Git author"),
+        "{}",
+        text(&refused.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/git.rs")).unwrap(),
+        "fn git_name() {}\n"
+    );
+
+    let accepted = project.run(&[
+        "annotate",
+        "src/git.rs",
+        "--licence",
+        "MIT",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&accepted), 0, "{}", text(&accepted.stderr));
+    let body = fs::read_to_string(project.root.join("src/git.rs")).unwrap();
+    assert!(
+        body.contains("SPDX-FileCopyrightText: 2026 Ada Lovelace <ada@example.com>\n"),
+        "{body}"
+    );
+}

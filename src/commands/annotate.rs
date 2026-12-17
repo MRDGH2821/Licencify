@@ -10,6 +10,7 @@ pub fn cmd_annotate(
     copyright: Option<String>,
     style: AnnotateStyle,
     override_reuse: bool,
+    dry_run: bool,
     yes: bool,
 ) -> anyhow::Result<()> {
     crate::annotate::annotate(crate::annotate::Request {
@@ -20,6 +21,7 @@ pub fn cmd_annotate(
         copyright,
         style,
         override_reuse,
+        dry_run,
         yes,
     })
 }
