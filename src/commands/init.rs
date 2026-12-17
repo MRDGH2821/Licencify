@@ -25,7 +25,8 @@ pub fn cmd_init(
         return Ok(());
     }
 
-    let bodies = licence_bodies(&config, &*fs, &selection, dry_run)?;
+    let skip = offer_root_moves(&*fs, &selection, dry_run, yes)?;
+    let bodies = licence_bodies(&config, &*fs, &selection, dry_run, &skip)?;
     if selection.single() {
         write_root_file(&config, &*fs, &selection.ids[0], &bodies, dry_run)?;
     }
@@ -170,15 +171,104 @@ fn canonical_id(id: &str) -> String {
     }
 }
 
+struct RootMove {
+    from: PathBuf,
+    to: PathBuf,
+    id: String,
+    text: String,
+}
+
+fn offer_root_moves(
+    fs: &dyn crate::fs::Fs,
+    selection: &Selection,
+    dry_run: bool,
+    yes: bool,
+) -> Result<Vec<String>> {
+    if selection.single() {
+        return Ok(Vec::new());
+    }
+    let mut planned = Vec::new();
+    for path in LicenceName::primary_variants() {
+        if !fs.exists(&path) {
+            continue;
+        }
+        let Some(text) = fs.read_to_string(&path) else {
+            continue;
+        };
+        let Some(detected) = crate::detect::detect_license(&text) else {
+            crate::config::warn(format!(
+                "could not identify licence terms in {}; leaving it in place",
+                path.display()
+            ));
+            continue;
+        };
+        let id = canonical_id(detected);
+        if !selection.ids.iter().any(|known| known == &id) {
+            crate::config::warn(format!(
+                "{} looks like {id}, which is not a project licence; leaving it in place",
+                path.display()
+            ));
+            continue;
+        }
+        let to = PathBuf::from(format!("LICENSES/{id}.txt"));
+        if fs.exists(&to) {
+            crate::config::warn(format!(
+                "{} already exists; leaving {} in place",
+                to.display(),
+                path.display()
+            ));
+            continue;
+        }
+        planned.push(RootMove {
+            from: path,
+            to,
+            id,
+            text,
+        });
+    }
+    for item in &planned {
+        println!(
+            "Would move {} to {}",
+            item.from.display(),
+            item.to.display()
+        );
+    }
+    if planned.is_empty() || dry_run {
+        return Ok(planned.into_iter().map(|item| item.id).collect());
+    }
+    let proceed = super::generate::confirm_proceed(
+        yes,
+        "Move existing root licence texts into LICENSES/? [y/N] ",
+        false,
+    )?;
+    if !proceed {
+        println!("Left root licence files in place.");
+        return Ok(Vec::new());
+    }
+    fs.create_dir_all(Path::new("LICENSES"))?;
+    let mut skip = Vec::new();
+    for item in &planned {
+        fs.write(&item.to, &item.text)?;
+        fs.remove_file(&item.from)?;
+        println!("Moved {} to {}", item.from.display(), item.to.display());
+        skip.push(item.id.clone());
+    }
+    Ok(skip)
+}
+
 fn licence_bodies(
     config: &Config,
     fs: &dyn crate::fs::Fs,
     selection: &Selection,
     dry_run: bool,
+    skip: &[String],
 ) -> Result<Vec<(String, String)>> {
     let mut bodies = Vec::new();
     for id in &selection.ids {
         let dest = PathBuf::from(format!("LICENSES/{id}.txt"));
+        if !fs.exists(&dest) && skip.iter().any(|item| item == id) {
+            continue;
+        }
         let body = if let Some(existing) = fs.read_to_string(&dest) {
             existing
         } else {

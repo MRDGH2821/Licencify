@@ -412,3 +412,100 @@ fn init_skips_conflicting_declarations_and_points_at_annotate() {
     assert!(scoped_err.contains("src/lib.rs"), "{scoped_err}");
     assert!(!scoped_err.contains("docs/guide.md"), "{scoped_err}");
 }
+
+#[test]
+fn init_moves_an_identified_root_notice_when_several_licences_apply() {
+    let project = Project::new();
+    project.write(
+        ".config/licencify/config.toml",
+        &format!(
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\nbasename = \"LICENCE\"\n"
+        ),
+    );
+    let notice = "Permission is hereby granted, free of charge\nROOT-NOTICE-MARKER\n";
+    project.write("LICENCE", notice);
+
+    let output = project.run(&["init", "--yes"]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let stdout = text(&output.stdout);
+    assert!(
+        stdout.contains("Would move LICENCE to LICENSES/MIT.txt"),
+        "{stdout}"
+    );
+    assert!(!project.root.join("LICENCE").exists());
+    assert_eq!(
+        fs::read_to_string(project.root.join("LICENSES/MIT.txt")).unwrap(),
+        notice
+    );
+    assert!(project.root.join("LICENSES/Apache-2.0.txt").exists());
+    assert!(!project.root.join("LICENSE").exists());
+}
+
+#[test]
+fn init_leaves_an_unidentified_root_notice_in_place() {
+    let project = Project::new();
+    project.write(
+        ".config/licencify/config.toml",
+        &format!(
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
+        ),
+    );
+    project.write("COPYING", "custom terms nobody knows\n");
+
+    let output = project.run(&["init", "--yes"]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(text(&output.stderr).contains("could not identify licence terms"));
+    assert_eq!(
+        fs::read_to_string(project.root.join("COPYING")).unwrap(),
+        "custom terms nobody knows\n"
+    );
+}
+
+#[test]
+fn init_no_input_refuses_to_move_a_root_notice() {
+    let project = Project::new();
+    project.write(
+        ".config/licencify/config.toml",
+        &format!(
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
+        ),
+    );
+    project.write(
+        "LICENCE",
+        "Permission is hereby granted, free of charge\nROOT-NOTICE-MARKER\n",
+    );
+
+    let output = project.run(&["init", "--no-input"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", text(&output.stderr));
+    assert!(project.root.join("LICENCE").exists());
+    assert!(!project.root.join("LICENSES/MIT.txt").exists());
+}
+
+#[test]
+fn init_dry_run_previews_a_root_move_without_writing() {
+    let project = Project::new();
+    project.write(
+        ".config/licencify/config.toml",
+        &format!(
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
+        ),
+    );
+    project.write(
+        "LICENSE",
+        "Permission is hereby granted, free of charge\nROOT-NOTICE-MARKER\n",
+    );
+
+    let output = project.run(&["init", "--dry-run"]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(
+        text(&output.stdout).contains("Would move LICENSE to LICENSES/MIT.txt"),
+        "{}",
+        text(&output.stdout)
+    );
+    assert!(project.root.join("LICENSE").exists());
+    assert!(!project.root.join("LICENSES").exists());
+}
