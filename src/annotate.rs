@@ -39,6 +39,7 @@ struct Change {
     rel: String,
     contents: String,
     summary: String,
+    remove: bool,
 }
 
 pub(crate) fn annotate(request: Request) -> Result<()> {
@@ -107,7 +108,7 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
         {
             continue;
         }
-        if ignored(&matcher, path) {
+        if ignored(&matcher, path) || is_dep5(rel) {
             continue;
         }
         match plan_file(
@@ -150,9 +151,14 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
                 rel,
                 contents,
                 summary: "create licence text".to_string(),
+                remove: false,
             }),
             Err(message) => errors.push(format!("LICENSES/{id}.txt: {message}")),
         }
+    }
+    if let Err(message) = attach_dep5(&root, &mut changes) {
+        eprintln!("{message}");
+        anyhow::bail!(message);
     }
     for error in &errors {
         eprintln!("{error}");
@@ -170,7 +176,15 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
         return Ok(());
     }
     for change in &changes {
-        if let Err(error) = write_project_file(&root, &change.rel, &change.contents) {
+        let result = if change.remove {
+            let path = root.join(&change.rel);
+            global_fs()
+                .remove_file(&path)
+                .with_context(|| format!("could not remove {}", change.rel))
+        } else {
+            write_project_file(&root, &change.rel, &change.contents)
+        };
+        if let Err(error) = result {
             let message = format!("{error:#}");
             eprintln!("{message}");
             errors.push(message);
@@ -388,6 +402,7 @@ fn plan_notices(
             rel: rel.to_string(),
             contents: prepend_header(text, &header),
             summary: empty_summary.to_string(),
+            remove: false,
         }));
     }
     if mode == NoticeMode::Replace {
@@ -413,6 +428,7 @@ fn plan_notices(
             rel: rel.to_string(),
             contents,
             summary,
+            remove: false,
         }));
     }
     if has_licence {
@@ -431,6 +447,7 @@ fn plan_notices(
             rel: rel.to_string(),
             contents: splice_line(text, index, &line, false),
             summary: format!("add licence \"{licence}\""),
+            remove: false,
         }));
     }
     Err(format!(
@@ -463,6 +480,7 @@ fn plan_replace(
             quoted(&copyrights),
             quoted(&licences)
         ),
+        remove: false,
     }))
 }
 
@@ -750,7 +768,230 @@ fn plan_reuse_toml(
         rel: "REUSE.toml".to_string(),
         contents: ensure_spdx_header(&doc.to_string(), copyright, licence),
         summary: parts.join("; "),
+        remove: false,
     }))
+}
+
+fn is_dep5(rel: &str) -> bool {
+    rel == ".reuse/dep5" || rel.ends_with("/.reuse/dep5")
+}
+
+fn attach_dep5(root: &Path, changes: &mut Vec<Change>) -> std::result::Result<(), String> {
+    let reuse_files: Vec<String> = changes
+        .iter()
+        .filter(|change| !change.remove && is_reuse_toml(&change.rel))
+        .map(|change| change.rel.clone())
+        .collect();
+    let mut removals = Vec::new();
+    for reuse_rel in reuse_files {
+        let dep5_rel = dep5_beside(&reuse_rel);
+        let path = root.join(&dep5_rel);
+        if !path.is_file() {
+            continue;
+        }
+        let text =
+            std::fs::read_to_string(&path).map_err(|_| format!("unreadable file {dep5_rel}"))?;
+        let pieces = dep5_pieces(&dep5_rel, &text)?;
+        let change = changes
+            .iter_mut()
+            .find(|change| change.rel == reuse_rel)
+            .expect("REUSE.toml change");
+        let mut doc = change
+            .contents
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(|_| format!("malformed {reuse_rel}"))?;
+        for piece in &pieces {
+            insert_dep5(&mut doc, piece)?;
+        }
+        let rendered = doc.to_string();
+        let (copyrights, licences) = notices(&rendered);
+        change.contents = if copyrights.is_empty() && licences.is_empty() {
+            let header: String = change
+                .contents
+                .lines()
+                .take_while(|line| line.starts_with('#'))
+                .map(|line| format!("{line}\n"))
+                .collect();
+            format!("{header}{rendered}")
+        } else {
+            rendered
+        };
+        change.summary = format!("{}; convert {dep5_rel}", change.summary);
+        removals.push(Change {
+            rel: dep5_rel.clone(),
+            contents: String::new(),
+            summary: format!("remove {dep5_rel}"),
+            remove: true,
+        });
+    }
+    changes.extend(removals);
+    Ok(())
+}
+
+fn is_reuse_toml(rel: &str) -> bool {
+    rel == "REUSE.toml" || rel.ends_with("/REUSE.toml")
+}
+
+fn dep5_beside(reuse_rel: &str) -> String {
+    match reuse_rel.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/.reuse/dep5"),
+        None => ".reuse/dep5".to_string(),
+    }
+}
+
+struct Dep5Piece {
+    paths: Vec<String>,
+    copyrights: Vec<String>,
+    licence: Option<String>,
+}
+
+fn dep5_pieces(rel: &str, text: &str) -> std::result::Result<Vec<Dep5Piece>, String> {
+    let mut paragraphs = Vec::new();
+    let mut current = Vec::new();
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            if !current.is_empty() {
+                paragraphs.push(std::mem::take(&mut current));
+            }
+        } else {
+            current.push(line.to_string());
+        }
+    }
+    if !current.is_empty() {
+        paragraphs.push(current);
+    }
+    let mut pieces = Vec::new();
+    for paragraph in paragraphs {
+        let fields = dep5_fields(&paragraph);
+        if !fields.iter().any(|(name, _)| name == "Files") {
+            continue;
+        }
+        if fields
+            .iter()
+            .any(|(name, _)| name != "Files" && name != "Copyright" && name != "License")
+        {
+            return Err(format!(
+                "cannot preserve `{rel}` semantics; leaving files unchanged"
+            ));
+        }
+        let paths = fields
+            .iter()
+            .find(|(name, _)| name == "Files")
+            .map(|(_, value)| {
+                value
+                    .split_whitespace()
+                    .filter(|path| !path.is_empty())
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        if paths.is_empty() {
+            continue;
+        }
+        let copyrights = fields
+            .iter()
+            .find(|(name, _)| name == "Copyright")
+            .map(|(_, value)| {
+                value
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let licence = fields
+            .iter()
+            .find(|(name, _)| name == "License")
+            .and_then(|(_, value)| value.lines().next())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        pieces.push(Dep5Piece {
+            paths,
+            copyrights,
+            licence,
+        });
+    }
+    Ok(pieces)
+}
+
+fn dep5_fields(lines: &[String]) -> Vec<(String, String)> {
+    let mut fields = Vec::new();
+    for line in lines {
+        if let Some((name, value)) = line.split_once(':')
+            && name.chars().all(|c| c.is_ascii_alphabetic() || c == '-')
+            && !name.is_empty()
+            && !line.starts_with(char::is_whitespace)
+        {
+            fields.push((name.to_string(), value.trim().to_string()));
+        } else if let Some((_, current)) = fields.last_mut() {
+            current.push('\n');
+            current.push_str(line.trim());
+        }
+    }
+    fields
+}
+
+fn insert_dep5(
+    doc: &mut toml_edit::DocumentMut,
+    piece: &Dep5Piece,
+) -> std::result::Result<(), String> {
+    if !doc.contains_key("annotations") {
+        doc.insert(
+            "annotations",
+            toml_edit::Item::ArrayOfTables(toml_edit::ArrayOfTables::new()),
+        );
+    }
+    let array = doc
+        .get_mut("annotations")
+        .and_then(toml_edit::Item::as_array_of_tables_mut)
+        .ok_or_else(|| "annotations must be an array of tables".to_string())?;
+    for table in array.iter() {
+        if annotation_paths(table) != piece.paths {
+            continue;
+        }
+        let same = spdx_values(table, "SPDX-FileCopyrightText") == piece.copyrights
+            && spdx_values(table, "SPDX-License-Identifier")
+                == piece.licence.clone().into_iter().collect::<Vec<_>>();
+        if same {
+            return Ok(());
+        }
+        return Err(format!(
+            "cannot preserve `.reuse/dep5` semantics for `{}`; leaving files unchanged",
+            piece.paths.join(", ")
+        ));
+    }
+    let mut table = toml_edit::Table::new();
+    if piece.paths.len() == 1 {
+        table.insert("path", toml_edit::value(piece.paths[0].clone()));
+    } else {
+        table.insert("path", toml_edit::Item::Value(string_array(&piece.paths)));
+    }
+    if piece.copyrights.len() == 1 {
+        table.insert(
+            "SPDX-FileCopyrightText",
+            toml_edit::value(piece.copyrights[0].clone()),
+        );
+    } else if !piece.copyrights.is_empty() {
+        table.insert(
+            "SPDX-FileCopyrightText",
+            toml_edit::Item::Value(string_array(&piece.copyrights)),
+        );
+    }
+    if let Some(licence) = &piece.licence {
+        table.insert("SPDX-License-Identifier", toml_edit::value(licence));
+    }
+    array.push(table);
+    Ok(())
+}
+
+fn string_array(values: &[String]) -> toml_edit::Value {
+    let mut array = toml_edit::Array::new();
+    for value in values {
+        array.push(value);
+    }
+    toml_edit::Value::Array(array)
 }
 
 enum Upsert {
