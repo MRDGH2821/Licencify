@@ -25,7 +25,8 @@ nav = [
     { "Configuration schema" = "reference/schema.md" },
     { "Custom templates" = "reference/templates.md" },
     { "Package manifests" = "reference/manifests.md" }
-  ] }
+  ] },
+  { "Explanation" = [{ "Decisions" = "explanation/decisions.md" }] }
 ]
 site_name = "Licencify"
 site_url = "https://mrdgh2821.github.io/Licencify/"

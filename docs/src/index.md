@@ -2,6 +2,9 @@
 
 Licencify is a command-line tool that adds an open-source licence, or a proprietary notice, to a project. It follows REUSE 3.3. You can run these commands without a network connection when the licence text is already on the machine.
 
-[Install](tutorial/install.md) puts `licencify` on your `PATH`. The [quick start](tutorial/quickstart.md) adds an MIT licence and runs a compliance check. [Confirm a release](tutorial/verify-release.md) checks a binary from a GitHub release before you run it.
+The pages follow the Diátaxis arrangement. Tutorials are the learning path. How-to guides solve one task. The reference lists flags and file formats. The decision records say why the tool works this way.
 
-The [how-to guides](how-to/index.md) cover `init`, `annotate`, `check`, `report`, and `sync` as separate tasks. They also cover nested `licencify.toml` files and migration from an old configuration. The [reference](reference/index.md) lists flags for every command, plus the configuration schema, custom templates, and package manifests. Start with the quick start when this is your first project.
+- Start with [Install](tutorial/install.md), the [quick start](tutorial/quickstart.md), or [Confirm a release](tutorial/verify-release.md).
+- Open the [how-to guides](how-to/index.md) for `init`, `annotate`, `check`, `report`, `sync`, nested configuration, and migration.
+- Open the [reference](reference/index.md) for the command line, the schema, templates, the cache, manifests, and the README command.
+- Open [Decisions](explanation/decisions.md) for the architecture decision records.
