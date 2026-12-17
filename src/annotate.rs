@@ -154,19 +154,14 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
             Err(message) => errors.push(format!("LICENSES/{id}.txt: {message}")),
         }
     }
-    if !errors.is_empty() {
-        for error in &errors {
-            eprintln!("{error}");
-        }
-        emit_report(&changes, &errors, request.dry_run);
-        anyhow::bail!("annotate could not plan every selected file");
-    }
-    if changes.is_empty() {
-        emit_report(&changes, &errors, request.dry_run);
-        return Ok(());
+    for error in &errors {
+        eprintln!("{error}");
     }
     emit_report(&changes, &errors, request.dry_run);
-    if request.dry_run {
+    if request.dry_run || changes.is_empty() {
+        if !errors.is_empty() {
+            anyhow::bail!("annotate could not plan every selected file");
+        }
         return Ok(());
     }
     let proceed = confirm_proceed(request.yes, "Apply these annotations? [y/N] ", false)?;
@@ -175,7 +170,14 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
         return Ok(());
     }
     for change in &changes {
-        write_project_file(&root, &change.rel, &change.contents)?;
+        if let Err(error) = write_project_file(&root, &change.rel, &change.contents) {
+            let message = format!("{error:#}");
+            eprintln!("{message}");
+            errors.push(message);
+        }
+    }
+    if !errors.is_empty() {
+        anyhow::bail!("annotate did not update every selected file");
     }
     Ok(())
 }
