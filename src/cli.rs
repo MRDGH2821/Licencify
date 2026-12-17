@@ -171,6 +171,10 @@ pub enum Commands {
         #[arg(long)]
         year: Option<String>,
 
+        /// Full SPDX copyright notice. Required to complete a licence-only file.
+        #[arg(long)]
+        copyright: Option<String>,
+
         /// Where to record the metadata.
         #[arg(long, value_enum, default_value = "auto")]
         style: AnnotateStyle,

@@ -13,6 +13,7 @@ pub(crate) struct Request {
     pub licence: Vec<String>,
     pub author: Option<String>,
     pub year: Option<String>,
+    pub copyright: Option<String>,
     pub style: AnnotateStyle,
     pub override_reuse: bool,
     pub yes: bool,
@@ -21,6 +22,7 @@ pub(crate) struct Request {
 enum Comment {
     Line(&'static str),
     Wrap(&'static str, &'static str),
+    Bare,
 }
 
 struct Change {
@@ -31,18 +33,28 @@ struct Change {
 
 pub(crate) fn annotate(request: Request) -> Result<()> {
     let expression = one_expression(&request.licence)?;
+    let explicit_copyright = request
+        .copyright
+        .as_deref()
+        .map(str::trim)
+        .filter(|copyright| !copyright.is_empty())
+        .map(str::to_string);
     let author = request
         .author
         .as_deref()
         .map(str::trim)
         .filter(|author| !author.is_empty())
-        .ok_or_else(|| usage("Pass --author or --copyright."))?
-        .to_string();
+        .map(str::to_string)
+        .or_else(|| explicit_copyright.clone())
+        .ok_or_else(|| usage("Pass --author or --copyright."))?;
     let year = request
         .year
         .filter(|year| !year.trim().is_empty())
         .unwrap_or_else(template::default_year);
-    let copyright = format!("{year} {author}");
+    let copyright = explicit_copyright
+        .clone()
+        .unwrap_or_else(|| format!("{year} {author}"));
+    let explicit_copyright = explicit_copyright.is_some();
     let root = crate::config::Config::project_root()?.canonicalize()?;
     let cwd = std::env::current_dir()
         .context("could not determine the current directory")?
@@ -63,7 +75,14 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
         if ignored(&matcher, path) {
             continue;
         }
-        match plan_file(rel, path, request.style, &copyright, &expression) {
+        match plan_file(
+            rel,
+            path,
+            request.style,
+            &copyright,
+            &expression,
+            explicit_copyright,
+        ) {
             Ok(FilePlan::Write(change)) => changes.push(change),
             Ok(FilePlan::Skip) => {}
             Ok(FilePlan::Reuse) => reuse_paths.push(rel.clone()),
@@ -269,6 +288,7 @@ fn plan_file(
     style: AnnotateStyle,
     copyright: &str,
     licence: &str,
+    explicit_copyright: bool,
 ) -> std::result::Result<FilePlan, String> {
     if style == AnnotateStyle::ReuseToml {
         return Ok(FilePlan::Reuse);
@@ -292,31 +312,111 @@ fn plan_file(
         if binary {
             return Err("binary file has no comment header".to_string());
         }
-        return plan_header_text(rel, &text, comment, copyright, licence);
+        return plan_notices(
+            rel,
+            &text,
+            &comment,
+            copyright,
+            licence,
+            explicit_copyright,
+            "add header",
+        );
     }
-    plan_sidecar(rel, path, copyright, licence)
+    plan_sidecar(rel, path, copyright, licence, explicit_copyright)
 }
 
-fn plan_header_text(
+fn plan_notices(
     rel: &str,
     text: &str,
-    comment: Comment,
+    comment: &Comment,
     copyright: &str,
     licence: &str,
+    explicit_copyright: bool,
+    empty_summary: &str,
 ) -> std::result::Result<FilePlan, String> {
     let (copyrights, licences) = notices(text);
+    let has_licence = licences.iter().any(|item| item == licence);
     if copyrights.is_empty() && licences.is_empty() {
         let header = render_header(comment, copyright, licence);
         return Ok(FilePlan::Write(Change {
             rel: rel.to_string(),
             contents: prepend_header(text, &header),
-            summary: "add header".to_string(),
+            summary: empty_summary.to_string(),
         }));
     }
-    if copyrights == [copyright.to_string()] && licences == [licence.to_string()] {
+    if !copyrights.is_empty() && has_licence {
         return Ok(FilePlan::Skip);
     }
-    Err("existing SPDX metadata conflicts; use --augment or --replace".to_string())
+    if !copyrights.is_empty() && licences.is_empty() {
+        let line = format_line(comment, &format!("SPDX-License-Identifier: {licence}"));
+        let index = last_tag_line(text, "SPDX-FileCopyrightText")
+            .ok_or_else(|| format!("could not find a copyright line in `{rel}`"))?;
+        return Ok(FilePlan::Write(Change {
+            rel: rel.to_string(),
+            contents: splice_line(text, index, &line, false),
+            summary: "add licence".to_string(),
+        }));
+    }
+    if copyrights.is_empty() && !licences.is_empty() {
+        if !explicit_copyright {
+            return Err(format!(
+                "copyright holder required for `{rel}`; pass --copyright"
+            ));
+        }
+        let line = format_line(comment, &format!("SPDX-FileCopyrightText: {copyright}"));
+        let index = first_tag_line(text, "SPDX-License-Identifier")
+            .ok_or_else(|| format!("could not find a licence line in `{rel}`"))?;
+        return Ok(FilePlan::Write(Change {
+            rel: rel.to_string(),
+            contents: splice_line(text, index, &line, true),
+            summary: "add copyright".to_string(),
+        }));
+    }
+    Err(format!(
+        "existing SPDX metadata in `{rel}` conflicts; use --augment or --replace"
+    ))
+}
+
+fn last_tag_line(text: &str, tag: &str) -> Option<usize> {
+    tag_line(text, tag, true)
+}
+
+fn first_tag_line(text: &str, tag: &str) -> Option<usize> {
+    tag_line(text, tag, false)
+}
+
+fn tag_line(text: &str, tag: &str, last: bool) -> Option<usize> {
+    let mut found = None;
+    let mut inside = false;
+    for (index, line) in text.lines().enumerate() {
+        if line.contains("SPDX-SnippetBegin") {
+            inside = true;
+            continue;
+        }
+        if line.contains("SPDX-SnippetEnd") {
+            inside = false;
+            continue;
+        }
+        if !inside && tag_value(line, tag).is_some() {
+            found = Some(index);
+            if !last {
+                return found;
+            }
+        }
+    }
+    found
+}
+
+fn splice_line(text: &str, index: usize, new_line: &str, before: bool) -> String {
+    let trailing = text.ends_with('\n') || text.is_empty();
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let at = if before { index } else { index + 1 };
+    lines.insert(at, new_line.to_string());
+    let mut out = lines.join("\n");
+    if trailing {
+        out.push('\n');
+    }
+    out
 }
 
 fn plan_sidecar(
@@ -324,6 +424,7 @@ fn plan_sidecar(
     path: &Path,
     copyright: &str,
     licence: &str,
+    explicit_copyright: bool,
 ) -> std::result::Result<FilePlan, String> {
     let sidecar_rel = format!("{rel}.license");
     let sidecar = sidecar_path(path);
@@ -332,22 +433,15 @@ fn plan_sidecar(
     } else {
         String::new()
     };
-    let (copyrights, licences) = notices(&text);
-    if copyrights.is_empty() && licences.is_empty() {
-        return Ok(FilePlan::Write(Change {
-            rel: sidecar_rel,
-            contents: format!(
-                "SPDX-FileCopyrightText: {copyright}\nSPDX-License-Identifier: {licence}\n"
-            ),
-            summary: "add .license file".to_string(),
-        }));
-    }
-    if copyrights == [copyright.to_string()] && licences == [licence.to_string()] {
-        return Ok(FilePlan::Skip);
-    }
-    Err(format!(
-        "existing SPDX metadata in {sidecar_rel} conflicts; use --augment or --replace"
-    ))
+    plan_notices(
+        &sidecar_rel,
+        &text,
+        &Comment::Bare,
+        copyright,
+        licence,
+        explicit_copyright,
+        "add .license file",
+    )
 }
 
 fn sidecar_path(path: &Path) -> PathBuf {
@@ -382,10 +476,10 @@ fn comment_style(rel: &str) -> Option<Comment> {
     }
 }
 
-fn render_header(comment: Comment, copyright: &str, licence: &str) -> Vec<String> {
+fn render_header(comment: &Comment, copyright: &str, licence: &str) -> Vec<String> {
     vec![
-        format_line(&comment, &format!("SPDX-FileCopyrightText: {copyright}")),
-        format_line(&comment, &format!("SPDX-License-Identifier: {licence}")),
+        format_line(comment, &format!("SPDX-FileCopyrightText: {copyright}")),
+        format_line(comment, &format!("SPDX-License-Identifier: {licence}")),
     ]
 }
 
@@ -393,6 +487,7 @@ fn format_line(comment: &Comment, body: &str) -> String {
     match comment {
         Comment::Line(prefix) => format!("{prefix} {body}"),
         Comment::Wrap(open, close) => format!("{open}{body}{close}"),
+        Comment::Bare => body.to_string(),
     }
 }
 
