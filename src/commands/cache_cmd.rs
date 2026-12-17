@@ -4,7 +4,10 @@ use crate::{
     provider, spdx,
 };
 use anyhow::Context;
-use std::{io::Write, path::Path};
+use std::{
+    io::{IsTerminal, Write},
+    path::Path,
+};
 
 fn cache_size(fs: &dyn Fs, dir: &Path) -> u64 {
     // SPDX details are stored as flat JSON files directly in this directory.
@@ -18,7 +21,7 @@ fn cache_size(fs: &dyn Fs, dir: &Path) -> u64 {
 pub fn cmd_cache(action: Option<CacheAction>) -> anyhow::Result<()> {
     match action {
         None | Some(CacheAction::Info) => cmd_cache_info(),
-        Some(CacheAction::Clear) => cmd_cache_clear(),
+        Some(CacheAction::Clear { yes, dry_run }) => cmd_cache_clear(yes, dry_run),
         Some(CacheAction::Update) => cmd_cache_update(),
         Some(CacheAction::Fetch { id }) => cmd_cache_fetch(id.as_deref()),
         Some(CacheAction::FetchAll) => cmd_cache_fetch(None),
@@ -52,9 +55,43 @@ fn cmd_cache_info() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn cmd_cache_clear() -> anyhow::Result<()> {
+fn cmd_cache_clear(yes: bool, dry_run: bool) -> anyhow::Result<()> {
     let dir = provider::spdx_cache_dir()?;
     let fs = global_fs();
+    if dry_run {
+        let count = if fs.exists(&dir) {
+            fs.read_dir(&dir).len()
+        } else {
+            0
+        };
+        if crate::config::invocation().json {
+            println!(
+                "{}",
+                serde_json::json!({"directory": dir.display().to_string(), "files": count, "dry_run": true})
+            );
+        } else {
+            println!(
+                "Would clear {count} cached SPDX responses from {}",
+                dir.display()
+            );
+        }
+        return Ok(());
+    }
+    if crate::config::invocation().no_input && !yes {
+        return Err(crate::runtime::usage(
+            "Cache clear requires confirmation; pass --yes or use --dry-run".to_string(),
+        ));
+    }
+    if !yes && std::io::stdin().is_terminal() {
+        print!("Clear {}? [y/N] ", dir.display());
+        std::io::stdout().flush().ok();
+        let mut answer = String::new();
+        std::io::stdin().read_line(&mut answer).ok();
+        if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+            println!("Aborted.");
+            return Ok(());
+        }
+    }
 
     let count = if fs.exists(&dir) {
         let n = fs.read_dir(&dir).len();
@@ -63,48 +100,62 @@ fn cmd_cache_clear() -> anyhow::Result<()> {
     } else {
         0
     };
-    println!(
-        "Cleared {} cached SPDX responses from {}",
-        count,
-        dir.display()
-    );
+    if crate::config::invocation().json {
+        println!(
+            "{}",
+            serde_json::json!({"directory": dir.display().to_string(), "files_cleared": count})
+        );
+    } else {
+        println!(
+            "Cleared {} cached SPDX responses from {}",
+            count,
+            dir.display()
+        );
+    }
     Ok(())
 }
 
 fn cmd_cache_update() -> anyhow::Result<()> {
     let dir = provider::spdx_cache_dir()?;
     let fs = global_fs();
-
-    let url = format!("{}/licenses.json", provider::spdx_base_url());
-    let mut resp = ureq::get(&url)
-        .call()
-        .context("Failed to fetch SPDX licence index")?;
-    let body = resp
-        .body_mut()
-        .read_to_string()
-        .context("Failed to read SPDX licenses.json response")?;
-
-    let index: spdx::SpdxIndex =
-        serde_json::from_str(&body).context("Failed to parse SPDX licenses.json response")?;
-
     if !fs.exists(&dir) {
         fs.create_dir_all(&dir)
             .context("Failed to create SPDX cache directory")?;
     }
 
-    let index_path = dir.join("licenses.json");
-    fs.write(&index_path, &body)
-        .context("Failed to write SPDX licenses.json cache")?;
+    let mut licence_count = 0;
+    for (filename, kind) in [
+        ("licenses.json", "licence"),
+        ("exceptions.json", "exception"),
+    ] {
+        let url = format!("{}/{}", provider::spdx_base_url(), filename);
+        let mut resp = ureq::get(&url)
+            .call()
+            .context(format!("Failed to fetch SPDX {kind} index"))?;
+        let body = resp
+            .body_mut()
+            .read_to_string()
+            .context(format!("Failed to read SPDX {filename} response"))?;
 
-    println!(
-        "Updated SPDX licence index ({} licences)",
-        index.licenses.len()
-    );
+        if kind == "licence" {
+            let index: spdx::SpdxIndex = serde_json::from_str(&body)
+                .context("Failed to parse SPDX licenses.json response")?;
+            licence_count = index.licenses.len();
+        } else {
+            let _: spdx::SpdxExceptionIndex = serde_json::from_str(&body)
+                .context("Failed to parse SPDX exceptions.json response")?;
+        }
+        fs.write(&dir.join(filename), &body)
+            .context(format!("Failed to write SPDX {filename} cache"))?;
+    }
+
+    println!("Updated SPDX licence index ({} licences)", licence_count);
     Ok(())
 }
 
 fn cmd_cache_fetch(id: Option<&str>) -> anyhow::Result<()> {
     let dir = provider::spdx_cache_dir()?;
+    let fs = global_fs();
     let prov = provider::LicenseProvider::with_spdx_cache(&dir)?;
 
     match id {
@@ -113,13 +164,40 @@ fn cmd_cache_fetch(id: Option<&str>) -> anyhow::Result<()> {
                 println!("{license_id} is already cached");
                 return Ok(());
             }
+            let exception_index = spdx::SpdxExceptionIndex::load_with_cache(&dir)?;
+            if exception_index.find(license_id).is_some() {
+                let path = dir.join(format!("{license_id}.json"));
+                let url = format!(
+                    "{}/exceptions/{}.json",
+                    provider::spdx_base_url(),
+                    license_id
+                );
+                let mut resp = ureq::get(&url).call().context(format!(
+                    "Failed to fetch SPDX exception detail for '{license_id}'"
+                ))?;
+                let body = resp
+                    .body_mut()
+                    .read_to_string()
+                    .context("Failed to read SPDX exception detail response")?;
+                let _: serde_json::Value = serde_json::from_str(&body)
+                    .context("Failed to parse SPDX exception detail response")?;
+                if let Err(error) = fs.write(&path, &body) {
+                    eprintln!(
+                        "Warning: fetched {}, but could not cache SPDX exception detail: {error:#}",
+                        license_id
+                    );
+                }
+                println!("Fetched {license_id}");
+                return Ok(());
+            }
             prov.fetch_detail(license_id)?;
             println!("Fetched {license_id}");
             Ok(())
         }
         None => {
             let index = spdx::SpdxIndex::load_with_cache(&dir)?;
-            let total = index.licenses.len();
+            let exception_index = spdx::SpdxExceptionIndex::load_with_cache(&dir)?;
+            let total = index.licenses.len() + exception_index.exceptions.len();
             let mut fetched = 0usize;
             let mut skipped = 0usize;
             let mut failed = 0usize;
@@ -141,6 +219,43 @@ fn cmd_cache_fetch(id: Option<&str>) -> anyhow::Result<()> {
                     }
                     Err(e) => {
                         eprintln!("\n  ⚠ Failed to cache {}: {}", id, e);
+                        failed += 1;
+                    }
+                }
+            }
+
+            for (i, exception) in exception_index.exceptions.iter().enumerate() {
+                let id = &exception.exception_id;
+                let path = dir.join(format!("{id}.json"));
+                if fs.exists(&path) {
+                    skipped += 1;
+                    continue;
+                }
+                let offset = index.licenses.len() + i + 1;
+                eprint!("\r[{}/{}] Fetching {}...", offset, total, id);
+                std::io::stderr().flush().ok();
+                let url = format!("{}/exceptions/{}.json", provider::spdx_base_url(), id);
+                match ureq::get(&url).call() {
+                    Ok(mut resp) => match resp.body_mut().read_to_string() {
+                        Ok(body) if serde_json::from_str::<serde_json::Value>(&body).is_ok() => {
+                            if let Err(error) = fs.write(&path, &body) {
+                                eprintln!("\n  ⚠ Failed to cache {}: {}", id, error);
+                                failed += 1;
+                            } else {
+                                fetched += 1;
+                            }
+                        }
+                        Ok(_) => {
+                            eprintln!("\n  ⚠ Failed to cache {}: invalid JSON", id);
+                            failed += 1;
+                        }
+                        Err(error) => {
+                            eprintln!("\n  ⚠ Failed to cache {}: {}", id, error);
+                            failed += 1;
+                        }
+                    },
+                    Err(error) => {
+                        eprintln!("\n  ⚠ Failed to cache {}: {}", id, error);
                         failed += 1;
                     }
                 }
@@ -191,7 +306,11 @@ mod tests {
         assert_eq!(cache_size(fs.as_ref(), &dir), 2);
         crate::fs::set_global_fs(fs.clone());
 
-        cmd_cache(Some(CacheAction::Clear)).unwrap();
+        cmd_cache(Some(CacheAction::Clear {
+            yes: true,
+            dry_run: false,
+        }))
+        .unwrap();
 
         assert!(!fs.exists(&dir.join("MIT.json")));
         assert!(fs.exists(&parent.join("settings.json")));

@@ -1,5 +1,6 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use std::fmt;
+use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
@@ -42,7 +43,7 @@ pub enum ConfigTargetChoice {
     Subdir,
 }
 
-#[derive(Clone, ValueEnum)]
+#[derive(Clone, Debug, PartialEq, Eq, ValueEnum)]
 pub enum LicenseFormat {
     /// Plain text (licenseText)
     Txt,
@@ -64,6 +65,16 @@ impl fmt::Display for LicenseFormat {
 
 #[derive(Subcommand)]
 pub enum Commands {
+    /// Discover licences and SPDX exceptions
+    #[command(
+        visible_alias = "license",
+        after_help = "Examples:\n  licencify licence list --limit 20\n  licencify licence show MIT\n  licencify licence detect LICENSE --exceptions"
+    )]
+    Licence {
+        #[command(subcommand)]
+        action: LicenceAction,
+    },
+
     /// Add a license to the current project
     #[command(
         after_help = "Examples:\n  licencify add MIT\n  licencify add Apache-2.0 --author \"Ada Lovelace\" --year 2026 --yes"
@@ -185,9 +196,18 @@ pub enum Commands {
         fsf_only: bool,
     },
 
-    /// Detect the current project's license
-    #[command(after_help = "Examples:\n  licencify detect")]
-    Detect,
+    /// Detect licence text in a file or conventional licence file
+    #[command(
+        after_help = "Examples:\n  licencify detect\n  licencify licence detect LICENSE --exceptions"
+    )]
+    Detect {
+        /// File to inspect
+        file: Option<PathBuf>,
+
+        /// Include SPDX exception matches
+        #[arg(long)]
+        exceptions: bool,
+    },
 
     /// Report licence files and README claims without changing files
     #[command(after_help = "Examples:\n  licencify scan\n  licencify scan MIT")]
@@ -262,7 +282,14 @@ pub enum Commands {
 #[derive(Subcommand, Debug, Clone, PartialEq, Eq)]
 pub enum CacheAction {
     /// Clear all cached SPDX details
-    Clear,
+    Clear {
+        /// Skip confirmation
+        #[arg(short = 'y', long)]
+        yes: bool,
+        /// Show the cache location and planned removal without deleting it
+        #[arg(short = 'n', long)]
+        dry_run: bool,
+    },
 
     /// Show cache directory location and size
     Info,
@@ -277,6 +304,60 @@ pub enum CacheAction {
     Fetch {
         /// SPDX licence identifier. If omitted, downloads every uncached detail.
         id: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone, PartialEq, Eq)]
+pub enum LicenceAction {
+    /// List SPDX licences
+    List {
+        #[arg(long)]
+        osi_only: bool,
+        #[arg(long)]
+        fsf_only: bool,
+        #[arg(short, long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        exceptions: bool,
+    },
+    /// Search licence names or IDs
+    Search {
+        query: String,
+        #[arg(long)]
+        osi_only: bool,
+        #[arg(long)]
+        fsf_only: bool,
+        #[arg(short, long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        exceptions: bool,
+    },
+    /// Show SPDX licence or exception details
+    Show {
+        id: String,
+        #[arg(long)]
+        exceptions: bool,
+    },
+    /// Add licence text files under LICENSES/
+    Add {
+        #[arg(value_name = "ID")]
+        ids: Vec<String>,
+        #[arg(long)]
+        year: Option<String>,
+        #[arg(long)]
+        author: Option<String>,
+        #[arg(long)]
+        company: Option<String>,
+        #[arg(long)]
+        email: Option<String>,
+        #[arg(long, value_enum, default_value = "txt")]
+        format: LicenseFormat,
+    },
+    /// Detect licence or proprietary text in a file
+    Detect {
+        file: Option<PathBuf>,
+        #[arg(long)]
+        exceptions: bool,
     },
 }
 
@@ -346,6 +427,31 @@ mod tests {
     }
 
     #[test]
+    fn licence_group_and_alias_parse() {
+        use super::LicenceAction;
+        let licence =
+            Cli::try_parse_from(["licencify", "licence", "detect", "LICENSE", "--exceptions"])
+                .unwrap();
+        assert!(matches!(
+            licence.command,
+            Commands::Licence {
+                action: LicenceAction::Detect {
+                    file: Some(ref file),
+                    exceptions: true,
+                }
+            } if file == "LICENSE"
+        ));
+
+        let alias = Cli::try_parse_from(["licencify", "license", "list"]).unwrap();
+        assert!(matches!(
+            alias.command,
+            Commands::Licence {
+                action: LicenceAction::List { .. }
+            }
+        ));
+    }
+
+    #[test]
     fn cache_commands_parse_expected_variants() {
         use super::CacheAction;
 
@@ -356,7 +462,10 @@ mod tests {
         assert!(matches!(
             clear.command,
             Commands::Cache {
-                action: Some(CacheAction::Clear)
+                action: Some(CacheAction::Clear {
+                    yes: false,
+                    dry_run: false,
+                })
             }
         ));
 

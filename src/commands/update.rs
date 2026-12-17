@@ -55,14 +55,14 @@ pub fn cmd_update(
         return Ok(());
     }
 
-    if no_file && recorded == "proprietary" {
+    if no_file && resolution::is_proprietary_id(&recorded) {
         project::require_primary_notice(&*crate::fs::global_fs())?;
     }
     let saved =
         super::generate::publish_licence(no_file, &plan, &extras.missing, &recorded, &ctx.author)?;
     if no_file {
         println!("   Skipped licence files (--no-file)");
-    } else if recorded == "proprietary" {
+    } else if resolution::is_proprietary_id(&recorded) {
         println!("✅ Updated proprietary notice as {}", plan.path.display());
     } else {
         println!(
