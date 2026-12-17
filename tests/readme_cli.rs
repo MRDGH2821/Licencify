@@ -168,7 +168,7 @@ fn readme_update_links_licenses_for_several_licences_without_a_dead_root_link() 
     let project = Project::new();
     project.write(
         ".config/licencify/config.toml",
-        "version = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n",
+        "version = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT AND Apache-2.0\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n",
     );
     project.write("LICENSES/MIT.txt", "MIT\n");
     project.write("LICENSES/Apache-2.0.txt", "Apache\n");

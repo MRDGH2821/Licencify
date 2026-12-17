@@ -361,7 +361,7 @@ fn init_several_licences_skip_the_root_file_and_refuse_manifest_guesses() {
     project.write(
         ".config/licencify/config.toml",
         &format!(
-            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\nbasename = \"LICENCE\"\n"
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT AND Apache-2.0\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\nbasename = \"LICENCE\"\n"
         ),
     );
     let original = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nlicense = \"ISC\"\n";
@@ -419,7 +419,7 @@ fn init_moves_an_identified_root_notice_when_several_licences_apply() {
     project.write(
         ".config/licencify/config.toml",
         &format!(
-            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\nbasename = \"LICENCE\"\n"
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT AND Apache-2.0\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\nbasename = \"LICENCE\"\n"
         ),
     );
     let notice = "Permission is hereby granted, free of charge\nROOT-NOTICE-MARKER\n";
@@ -448,7 +448,7 @@ fn init_leaves_an_unidentified_root_notice_in_place() {
     project.write(
         ".config/licencify/config.toml",
         &format!(
-            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT AND Apache-2.0\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
         ),
     );
     project.write("COPYING", "custom terms nobody knows\n");
@@ -469,7 +469,7 @@ fn init_no_input_refuses_to_move_a_root_notice() {
     project.write(
         ".config/licencify/config.toml",
         &format!(
-            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT AND Apache-2.0\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
         ),
     );
     project.write(
@@ -490,7 +490,7 @@ fn init_dry_run_previews_a_root_move_without_writing() {
     project.write(
         ".config/licencify/config.toml",
         &format!(
-            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
+            "#:schema {EXPECTED_SCHEMA_URL}\n\nversion = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT AND Apache-2.0\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n"
         ),
     );
     project.write(
@@ -533,4 +533,31 @@ fn init_previews_and_syncs_reuse_annotations() {
     let reuse = fs::read_to_string(project.root.join("REUSE.toml")).unwrap();
     assert!(reuse.contains("src/lib.rs"), "{reuse}");
     assert!(reuse.contains("MIT"), "{reuse}");
+}
+
+#[test]
+fn init_ignores_legacy_subdir_scan_and_additional_licence_keys() {
+    let project = Project::new();
+    project.write(
+        ".config/licencify/config.toml",
+        "version = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nadditional-licences = [\"Apache-2.0\"]\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\n\n[[subdirs]]\npath = \"docs\"\nlicence = \"GPL-3.0-only\"\n\n[scan]\nexclude = [\"vendor\"]\n",
+    );
+    fs::create_dir_all(project.root.join("docs")).unwrap();
+
+    let output = project.run_in(&project.root.join("docs"), &["init", "--yes"]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let licenses = project.root.join("docs/LICENSES");
+    assert!(
+        licenses.join("MIT.txt").exists(),
+        "the active licence stays the versioned default"
+    );
+    assert!(
+        !licenses.join("Apache-2.0.txt").exists(),
+        "additional-licences is not an active field"
+    );
+    assert!(
+        !licenses.join("GPL-3.0-only.txt").exists(),
+        "[[subdirs]] is not an active field"
+    );
 }

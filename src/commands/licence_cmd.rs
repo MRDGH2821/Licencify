@@ -201,7 +201,7 @@ fn cmd_add(
     if ids.is_empty() {
         anyhow::bail!("Pass at least one SPDX licence ID");
     }
-    let config = crate::config::Config::load_effective(None)?;
+    let config = crate::config::Config::load_effective()?;
     let provider = LicenseProvider::load()?;
     let author = resolution::resolve_author(author, Some(&config))?;
     let year = resolution::resolve_year(year, Some(&config));
