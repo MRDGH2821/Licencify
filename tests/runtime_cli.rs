@@ -459,6 +459,50 @@ fn licence_add_uses_the_author_from_every_nested_config_name() {
     }
 }
 
+#[test]
+fn project_root_follows_each_supported_vcs_marker() {
+    for marker in [".hg", ".jj", ".fossil-settings", ".pijul"] {
+        let parent = std::env::temp_dir().join(format!(
+            "licencify-root-{}-{}-{}",
+            marker.trim_start_matches('.'),
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let root = parent.join("repo");
+        let nested = root.join("src");
+        let xdg = parent.join("xdg");
+        fs::create_dir_all(&nested).unwrap();
+        fs::create_dir_all(&xdg).unwrap();
+        fs::create_dir_all(root.join(marker)).unwrap();
+        fs::write(
+            root.join(".licencify.toml"),
+            "version = 1\nlicencify-version = 1\n\n[default]\nauthor = \"Ada Lovelace\"\n",
+        )
+        .unwrap();
+
+        let output = Command::new(env!("CARGO_BIN_EXE_licencify"))
+            .args(["config", "get", "author"])
+            .current_dir(&nested)
+            .env("XDG_CONFIG_HOME", &xdg)
+            .env_remove("PRJ_ROOT")
+            .env_remove("PRJ_CONFIG_HOME")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .output()
+            .unwrap();
+        let _ = fs::remove_dir_all(&parent);
+        assert_eq!(code(&output), 0, "{marker}: {}", text(&output.stderr));
+        assert!(
+            text(&output.stdout).contains("Ada Lovelace"),
+            "{marker}: {}",
+            text(&output.stdout)
+        );
+    }
+}
+
 struct DirMode {
     dir: PathBuf,
 }
