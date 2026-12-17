@@ -16,6 +16,12 @@ nav = [
     { "Synchronise REUSE.toml" = "how-to/sync.md" },
     { "Nest configuration" = "how-to/nested-configuration.md" },
     { "Migrate configuration" = "how-to/migrate.md" }
+  ] },
+  { "Reference" = [
+    { "Overview" = "reference/index.md" },
+    { "Command line" = "reference/cli.md" },
+    { "SPDX cache" = "reference/cache.md" },
+    { "README command" = "reference/readme.md" }
   ] }
 ]
 site_name = "Licencify"

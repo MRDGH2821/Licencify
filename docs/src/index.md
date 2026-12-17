@@ -4,4 +4,4 @@ Licencify is a command-line tool that adds an open-source licence, or a propriet
 
 [Install](tutorial/install.md) puts `licencify` on your `PATH`. The [quick start](tutorial/quickstart.md) adds an MIT licence and runs a compliance check. [Confirm a release](tutorial/verify-release.md) checks a binary from a GitHub release before you run it.
 
-The [how-to guides](how-to/index.md) cover `init`, `annotate`, `check`, `report`, and `sync` as separate tasks. They also cover nested `licencify.toml` files and migration from an old configuration. Start with the quick start when this is your first project.
+The [how-to guides](how-to/index.md) cover `init`, `annotate`, `check`, `report`, and `sync` as separate tasks. They also cover nested `licencify.toml` files and migration from an old configuration. The [reference](reference/index.md) lists flags for every command. Start with the quick start when this is your first project.
