@@ -462,7 +462,7 @@ pub enum LicenceAction {
     },
     /// Add licence text files under LICENSES/
     #[command(
-        after_help = "Examples:\n  licencify licence add MIT --year 2026\n  licencify licence add Apache-2.0 --author \"Ada Lovelace\" --format txt"
+        after_help = "Examples:\n  licencify licence add MIT --year 2026 --yes\n  licencify licence add Apache-2.0 --author \"Ada Lovelace\" --format txt\n  licencify licence add MIT --dry-run"
     )]
     Add {
         #[arg(value_name = "ID")]
@@ -477,6 +477,12 @@ pub enum LicenceAction {
         email: Option<String>,
         #[arg(long, value_enum, default_value = "txt")]
         format: LicenseFormat,
+        /// Preview the licence files and write nothing
+        #[arg(short = 'n', long, conflicts_with = "yes")]
+        dry_run: bool,
+        /// Write the licence files without prompting
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
     /// Detect licence or proprietary text in a file
     Detect {

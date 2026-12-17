@@ -3,7 +3,7 @@ use crate::{
     provider::LicenseProvider,
     resolution, spdx, template,
 };
-use std::fs;
+use anyhow::Context;
 use std::path::Path;
 
 pub fn cmd_licence(action: LicenceAction) -> anyhow::Result<()> {
@@ -39,7 +39,9 @@ pub fn cmd_licence(action: LicenceAction) -> anyhow::Result<()> {
             company,
             email,
             format,
-        } => cmd_add(&ids, year, author, company, email, format),
+            dry_run,
+            yes,
+        } => cmd_add(&ids, year, author, company, email, format, dry_run, yes),
         LicenceAction::Detect { file, exceptions } => {
             crate::commands::cmd_detect(file.as_deref(), exceptions)
         }
@@ -197,6 +199,8 @@ fn cmd_add(
     company: Option<String>,
     email: Option<String>,
     format: LicenseFormat,
+    dry_run: bool,
+    yes: bool,
 ) -> anyhow::Result<()> {
     if ids.is_empty() {
         anyhow::bail!("Pass at least one SPDX licence ID");
@@ -205,7 +209,7 @@ fn cmd_add(
     let provider = LicenseProvider::load()?;
     let author = resolution::resolve_author(author, Some(&config))?;
     let year = resolution::resolve_year(year, Some(&config));
-    fs::create_dir_all("LICENSES")?;
+    let mut planned = Vec::new();
 
     for requested in ids {
         if requested.eq_ignore_ascii_case("UNLICENSED") {
@@ -223,7 +227,7 @@ fn cmd_add(
             &provider,
             &format,
         )?;
-        let mut text = match &ctx.resolved.format {
+        let text = match &ctx.resolved.format {
             LicenseFormat::Md => template::render_markdown_with_context(
                 &ctx.resolved.text,
                 &template::render_context(
@@ -244,11 +248,30 @@ fn cmd_add(
             )?,
         };
         let ext = ctx.resolved.format.to_string();
-        let id = normalized;
-        let path = Path::new("LICENSES").join(format!("{id}.{ext}"));
-        fs::write(&path, text.as_bytes())?;
-        text.clear();
-        println!("Added {} as {}", info.name, path.display());
+        let path = Path::new("LICENSES").join(format!("{normalized}.{ext}"));
+        planned.push((info.name, path, text));
+    }
+
+    if !dry_run {
+        let proceed =
+            super::generate::confirm_proceed(yes, "Add these licence files? [y/N] ", false)?;
+        if !proceed {
+            println!("Aborted.");
+            return Ok(());
+        }
+        let fs = crate::fs::global_fs();
+        fs.create_dir_all(Path::new("LICENSES"))?;
+        for (_, path, text) in &planned {
+            fs.write(path, text)
+                .with_context(|| format!("could not write {}", path.display()))?;
+        }
+    }
+    for (name, path, _) in &planned {
+        if dry_run {
+            println!("Would add {name} as {}", path.display());
+        } else {
+            println!("Added {name} as {}", path.display());
+        }
     }
     Ok(())
 }

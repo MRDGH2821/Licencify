@@ -140,7 +140,7 @@ fn verbose_and_quiet_are_global_and_mutually_exclusive() {
 fn year_and_format_are_long_only_and_help_has_examples() {
     let project = Project::new();
 
-    let short_year = project.run(&["licence", "add", "MIT", "-y", "2026"]);
+    let short_year = project.run(&["licence", "add", "MIT", "--year"]);
     assert_eq!(code(&short_year), 2, "{}", text(&short_year.stderr));
     let short_format = project.run(&["licence", "add", "MIT", "-f", "txt"]);
     assert_eq!(code(&short_format), 2, "{}", text(&short_format.stderr));
@@ -156,8 +156,40 @@ fn year_and_format_are_long_only_and_help_has_examples() {
     let add_help = text(&project.run(&["licence", "add", "--help"]).stdout);
     assert!(add_help.contains("Examples:"), "{add_help}");
     assert!(add_help.contains("--year"), "{add_help}");
+    assert!(add_help.contains("-y, --yes"), "{add_help}");
+    assert!(add_help.contains("--dry-run"), "{add_help}");
     assert!(!add_help.contains("-y, --year"), "{add_help}");
     assert!(!add_help.contains("-f, --format"), "{add_help}");
+
+    let refused = project.run(&[
+        "licence",
+        "add",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+    ]);
+    assert_eq!(code(&refused), 2, "{}", text(&refused.stderr));
+    assert!(!project.root.join("LICENSES/MIT.txt").exists());
+
+    let preview = project.run(&[
+        "licence",
+        "add",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--dry-run",
+    ]);
+    assert_eq!(code(&preview), 0, "{}", text(&preview.stderr));
+    assert!(
+        text(&preview.stdout).contains("Would add"),
+        "{}",
+        text(&preview.stdout)
+    );
+    assert!(!project.root.join("LICENSES").exists());
 
     let written = project.run(&[
         "licence",
@@ -169,6 +201,7 @@ fn year_and_format_are_long_only_and_help_has_examples() {
         "2026",
         "--format",
         "txt",
+        "--yes",
     ]);
     assert_eq!(code(&written), 0, "{}", text(&written.stderr));
     let licence = fs::read_to_string(project.root.join("LICENSES/MIT.txt")).unwrap();
@@ -361,6 +394,31 @@ author = \"Keep me\"
     let _restore = DirMode { dir: dir.clone() };
 
     let output = project.run(&["config", "set", "author=\"Changed\""]);
+    assert_ne!(code(&output), 0, "{}", text(&output.stdout));
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+}
+
+#[test]
+fn licence_add_failed_write_leaves_the_existing_file_intact() {
+    let project = Project::new();
+    let dir = project.root.join("LICENSES");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("LicenseRef-Proprietary.txt");
+    let original = "keep this notice\n";
+    fs::write(&path, original).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+    let _restore = DirMode { dir: dir.clone() };
+
+    let output = project.run(&[
+        "licence",
+        "add",
+        "proprietary",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
     assert_ne!(code(&output), 0, "{}", text(&output.stdout));
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
 }
