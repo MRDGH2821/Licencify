@@ -172,6 +172,27 @@ fn stderr_text(output: &std::process::Output) -> String {
 }
 
 #[test]
+fn cache_update_and_fetch_can_print_json() {
+    let env = TestEnv::new();
+    let index =
+        r#"{"licenseListVersion":"3.29.0","licenses":[{"licenseId":"MIT","name":"MIT License"}]}"#
+            .to_string();
+    let server = MockSpdxServer::new(Arc::new(std::sync::RwLock::new(index)));
+
+    let updated = env.run(&["--json", "cache", "update"], Some(&server.url()));
+    assert!(updated.status.success(), "{}", stderr_text(&updated));
+    let update_body: serde_json::Value =
+        serde_json::from_str(stdout_text(&updated).trim()).unwrap();
+    assert_eq!(update_body["licences"], 1);
+
+    let fetched = env.run(&["--json", "cache", "fetch", "MIT"], Some(&server.url()));
+    assert!(fetched.status.success(), "{}", stderr_text(&fetched));
+    let fetch_body: serde_json::Value = serde_json::from_str(stdout_text(&fetched).trim()).unwrap();
+    assert_eq!(fetch_body["id"], "MIT");
+    assert_eq!(fetch_body["fetched"], true);
+}
+
+#[test]
 fn cache_update_refreshes_license_and_exception_indexes() {
     let env = TestEnv::new();
     let spdx_dir = env.spdx_cache_dir();

@@ -544,6 +544,27 @@ additional-licences = [\"BSD-3-Clause\"]
 }
 
 #[test]
+fn config_set_json_reports_the_updated_key() {
+    let project = Project::new();
+    project.write(
+        ".config/licencify/config.toml",
+        &format!("{VERSIONED}[default]\nauthor = \"Ada\"\n"),
+    );
+
+    let output = project.run(".", &["--json", "config", "set", "author=\"Grace\""]);
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let body = json(&output);
+    assert_eq!(body["key"], "author");
+    assert_eq!(body["updated"], true);
+    assert!(
+        fs::read_to_string(project.root.join(".config/licencify/config.toml"))
+            .unwrap()
+            .contains("Grace")
+    );
+}
+
+#[test]
 fn migrate_without_confirmation_does_not_write() {
     let project = Project::new();
     let legacy = "[default]\nlicence = \"MIT\"\nauthor = \"Ada\"\n";

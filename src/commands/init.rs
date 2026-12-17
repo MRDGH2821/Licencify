@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use crate::{
@@ -6,6 +7,54 @@ use crate::{
 };
 use anyhow::Result;
 
+thread_local! {
+    static INIT_NOTES: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+struct InitReport {
+    dry_run: bool,
+}
+
+impl InitReport {
+    fn start(dry_run: bool) -> Self {
+        if crate::config::invocation().json {
+            INIT_NOTES.with(|slot| *slot.borrow_mut() = Some(Vec::new()));
+        }
+        Self { dry_run }
+    }
+}
+
+impl Drop for InitReport {
+    fn drop(&mut self) {
+        let notes = INIT_NOTES.with(|slot| slot.borrow_mut().take());
+        let Some(notes) = notes else {
+            return;
+        };
+        println!(
+            "{}",
+            serde_json::json!({
+                "dry_run": self.dry_run,
+                "messages": notes,
+            })
+        );
+    }
+}
+
+fn say(message: impl std::fmt::Display) {
+    let message = message.to_string();
+    let captured = INIT_NOTES.with(|slot| {
+        if let Some(notes) = slot.borrow_mut().as_mut() {
+            notes.push(message.clone());
+            true
+        } else {
+            false
+        }
+    });
+    if !captured {
+        println!("{message}");
+    }
+}
+
 pub fn cmd_init(
     paths: Vec<PathBuf>,
     update_manifest: Option<bool>,
@@ -13,6 +62,7 @@ pub fn cmd_init(
     dry_run: bool,
     yes: bool,
 ) -> Result<()> {
+    let _report = InitReport::start(dry_run);
     let fs = global_fs();
     let config_path = Config::project_path()?;
     ensure_shared_config(&*fs, &config_path, dry_run)?;
@@ -42,20 +92,29 @@ pub fn cmd_init(
 
 fn ensure_shared_config(fs: &dyn crate::fs::Fs, config_path: &Path, dry_run: bool) -> Result<()> {
     if fs.exists(config_path) {
-        println!("Project config already exists: {}", config_path.display());
+        say(format!(
+            "Project config already exists: {}",
+            config_path.display()
+        ));
         return Ok(());
     }
     let root = Config::project_root()?;
     if let Some(existing) = other_shared_config(fs, &root, config_path) {
-        println!("Project config already exists: {}", existing.display());
+        say(format!(
+            "Project config already exists: {}",
+            existing.display()
+        ));
         return Ok(());
     }
     if dry_run {
-        println!("Would create project config: {}", config_path.display());
+        say(format!(
+            "Would create project config: {}",
+            config_path.display()
+        ));
         return Ok(());
     }
     Config::default().save_to_path(config_path)?;
-    println!("Created project config: {}", config_path.display());
+    say(format!("Created project config: {}", config_path.display()));
     Ok(())
 }
 
@@ -222,11 +281,11 @@ fn offer_root_moves(
         });
     }
     for item in &planned {
-        println!(
+        say(format!(
             "Would move {} to {}",
             item.from.display(),
             item.to.display()
-        );
+        ));
     }
     if planned.is_empty() || dry_run {
         return Ok(planned.into_iter().map(|item| item.id).collect());
@@ -237,7 +296,7 @@ fn offer_root_moves(
         false,
     )?;
     if !proceed {
-        println!("Left root licence files in place.");
+        say("Left root licence files in place.");
         return Ok(Vec::new());
     }
     fs.create_dir_all(Path::new("LICENSES"))?;
@@ -245,7 +304,11 @@ fn offer_root_moves(
     for item in &planned {
         fs.write(&item.to, &item.text)?;
         fs.remove_file(&item.from)?;
-        println!("Moved {} to {}", item.from.display(), item.to.display());
+        say(format!(
+            "Moved {} to {}",
+            item.from.display(),
+            item.to.display()
+        ));
         skip.push(item.id.clone());
     }
     Ok(skip)
@@ -269,11 +332,11 @@ fn licence_bodies(
         } else {
             let rendered = render_licence(config, id)?;
             if dry_run {
-                println!("Would write {}", dest.display());
+                say(format!("Would write {}", dest.display()));
             } else {
                 fs.create_dir_all(Path::new("LICENSES"))?;
                 fs.write(&dest, &rendered)?;
-                println!("Created {}", dest.display());
+                say(format!("Created {}", dest.display()));
             }
             rendered
         };
@@ -317,11 +380,11 @@ fn write_root_file(
         .map(|(_, body)| body.clone())
         .unwrap_or_default();
     if dry_run {
-        println!("Would write {}", path.display());
+        say(format!("Would write {}", path.display()));
         return Ok(());
     }
     fs.write(&path, &body)?;
-    println!("Created {}", path.display());
+    say(format!("Created {}", path.display()));
     Ok(())
 }
 
@@ -457,7 +520,7 @@ fn update_package_manifests(selection: &Selection, dry_run: bool) -> Result<()> 
         return Ok(());
     };
     if dry_run {
-        println!("Would update package manifests for {primary}");
+        say(format!("Would update package manifests for {primary}"));
         return Ok(());
     }
     let additional: Vec<String> = if selection.single() {
@@ -473,7 +536,7 @@ fn update_package_manifests(selection: &Selection, dry_run: bool) -> Result<()> 
     }
     let updated = crate::project::update_manifest(primary, "", "", &additional)?;
     if !updated.is_empty() {
-        println!("Updated: {}", updated.join(", "));
+        say(format!("Updated: {}", updated.join(", ")));
     }
     Ok(())
 }
