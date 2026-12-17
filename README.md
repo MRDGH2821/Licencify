@@ -55,29 +55,21 @@ To undo this setup, remove the Rust, `cargo:cargo-audit`, and `mr-boxington` ent
 ## Quick start
 
 ```bash
-# Add an MIT licence (author auto-detected from git config)
-licencify add MIT
+# Create the shared project config and licence files
+licencify init
 
-# Add Apache-2.0 with a custom author, skip all prompts
-licencify add Apache-2.0 --author "Jane Doe" --year 2025 -Y
+# Add an MIT licence file under LICENSES/
+licencify licence add MIT --author "Jane Doe" --year 2025 -y
 
-# Write the configured licence without changing configuration
-licencify apply
+# List and search the SPDX catalogue
+licencify licence list --limit 20
+licencify licence search bsd
 
-# Update package manifests only for this invocation
-licencify apply --update-manifest
+# Detect licence text in a file
+licencify licence detect
 
-# Also add or refresh the README licence section
-licencify apply --update-readme
-
-# List available licences
-licencify list
-
-# Search for a licence by name or ID
-licencify search bsd
-
-# Detect the current project's licence from existing LICENCE file
-licencify detect
+# Check REUSE 3.3 compliance
+licencify check
 ```
 
 `--verbose` and `--quiet` are global and cannot be combined.
@@ -85,258 +77,56 @@ licencify detect
 `--json` prints data on stdout and leaves warnings and progress on stderr.
 Exit status is 0 for success, 1 for a compliance or runtime failure, 2 for usage or missing input, and 75 when an upstream service is temporarily unavailable.
 `NO_COLOR` turns off ANSI styling.
+`-y` and `--yes` skip confirmation prompts. `-Y` exits 2.
 
-## Usage
+These commands were removed and exit 2 with the replacement name: `add`, `apply`, `update`, `scan`, `schema`, top-level `list`, `search`, and `detect`, `cache info`, `cache fetch-all`, `config init`, and `--config-target`.
 
-```text
-Add open-source licenses to projects
+## Commands
 
-Usage: licencify <COMMAND>
+`licencify --help` lists the current commands:
 
-Commands:
-  add     Add a license to the current project
-  apply   Write licence files from the effective configuration
-  list    List available licenses
-  search  Search available licenses by name or ID
-  detect  Detect the current project's license
-  update  Change the project's license
-  cache   Manage local template cache
-  config  Manage configuration
-  schema  Generate JSON schema for config file
-  help    Print this message or the help of the given subcommand(s)
-
-Options:
-  -h, --help     Print help
-  -V, --version  Print version
-```
-
-## Adding a licence
-
-```text
-Add a license to the current project
-
-Usage: licencify add [OPTIONS] [SPDX]
-
-Arguments:
-  [SPDX]
-          SPDX license identifier (e.g., MIT, Apache-2.0, proprietary);
-          defaults to the effective configured licence
-
-Options:
-  -a, --author <AUTHOR>
-          Copyright holder name (default: git config user.name)
-
-      --company <COMPANY>
-          Company name (defaults to author)
-
-      --email <EMAIL>
-          Contact email address
-
-      --year <YEAR>
-          Copyright year (default: current year)
-
-      --format <FORMAT>
-          Output format: txt (default), html, or md
-
-          Possible values:
-          - txt:  Plain text (licenseText)
-          - html: HTML (licenseTextHtml)
-          - md:   Markdown converted from licenseTextHtml
-
-          [default: txt]
-
-  -y, --yes
-          Skip all prompts and use defaults
-
-      --permit-promotion
-          Explicitly promote one matching additional licence to primary
-
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-The `-y` (or `--yes`) flag is useful for scripting — it skips all confirmation prompts and uses defaults for any unset values. `-Y` is still accepted.
-
-`--permit-promotion` is separate from `--yes`: promotion requires exactly one
-matching additional file and retains that file's format. An ambiguous set of
-existing primary files is not changed.
-
-## Listing licences
-
-```text
-List available licenses
-
-Usage: licencify list [OPTIONS]
-
-Options:
-      --osi-only       Show only OSI-approved licenses
-      --fsf-only       Show only FSF Libre licenses
-  -l, --limit <LIMIT>  Paginate results (max licenses to show)
-  -h, --help           Print help
-```
-
-## Searching licences
-
-```text
-Search available licenses by name or ID
-
-Usage: licencify search [OPTIONS] <QUERY>
-
-Arguments:
-  <QUERY>  Search query (matches name or license ID)
-
-Options:
-      --osi-only  Show only OSI-approved licenses
-      --fsf-only  Show only FSF Libre licenses
-  -h, --help      Print help
-```
-
-## Changing a licence
-
-```text
-Change the project's license
-
-Usage: licencify update [OPTIONS] <SPDX>
-
-Arguments:
-  <SPDX>
-          SPDX license identifier to change to
-
-Options:
-  -a, --author <AUTHOR>
-          Copyright holder name
-
-      --company <COMPANY>
-          Company name (defaults to author)
-
-      --email <EMAIL>
-          Contact email address
-
-      --year <YEAR>
-          Copyright year
-
-      --format <FORMAT>
-          Output format: txt (default), html, or md
-
-          Possible values:
-          - txt:  Plain text (licenseText)
-          - html: HTML (licenseTextHtml)
-          - md:   Markdown converted from licenseTextHtml
-
-          [default: txt]
-
-  -y, --yes
-          Skip confirmation prompts
-
-      --permit-promotion
-          Explicitly promote one matching additional licence to primary
-
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-Updating requires an explicit replacement ID. A format change stages the new
-primary before removing the old file; ambiguous existing primaries are left
-untouched. Promotion also needs `--permit-promotion`, even with `--yes`.
-
-`licencify add proprietary --author "Acme Corp" --yes` writes an
-all-rights-reserved notice and records `proprietary` in project configuration.
-Cargo, npm, and Python manifests reference the notice without treating
-`proprietary` or `UNLICENSED` as SPDX identifiers; Cargo publishing and npm
-publishing are disabled. Switching to an SPDX licence does not re-enable
-publishing. Proprietary cannot be combined with additional open-source
-licences. `--no-file` requires an existing primary notice before updating
-private manifest metadata.
-
-## Licence detection
-
-The `detect` command reads your project's `LICENCE` or `LICENSE` file and identifies the licence using keyword matching. It recognises MIT, Apache-2.0, GPL-3.0-only, GPL-2.0-only, LGPL-3.0-only, MPL-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unlicense, and proprietary (`UNLICENSED`).
-
-```text
-Detect the current project's license
-
-Usage: licencify detect
-
-Options:
-  -h, --help  Print help
-```
-
-## Project licence scan
-
-`licencify scan` reads conventional licence files and explicit README declarations throughout the Git project without changing files. It reports identified text, filename or README claims, and unknown content separately. Confirmed conflicts and unreadable files fail; missing expected licences or directories warn. Git-ignored paths are skipped.
+- `init` creates the shared project config and licence files.
+- `licence` (alias `license`) lists, searches, shows, adds, and detects licences.
+- `check` checks REUSE 3.3 compliance and does not write files.
+- `annotate` adds copyright and licence metadata to covered files.
+- `sync` copies REUSE declarations from `licencify.toml` into `REUSE.toml`.
+- `readme` checks or updates the Markdown README licence section.
+- `report` writes an SPDX 2.3 tag-value report.
+- `cache` manages the global SPDX detail cache.
+- `config` gets, lists, sets, and migrates configuration.
 
 ```bash
-licencify scan
-licencify scan MIT # Override the expected primary ID, not additional licences.
+licencify init --dry-run
+licencify init src --update-manifest
+licencify init --update-readme --yes
+licencify licence add MIT --author "Ada Lovelace" --year 2026
+licencify licence show MIT
+licencify config get licence
 ```
 
-Project config may exclude directories; a configured `[[subdirs]]` rule overlapping an exclusion remains scanned and produces a warning:
+`licence add` writes `LICENSES/<id>.<ext>`. `--year` and `--format` are long options.
+A single configured licence can also place a root notice. Several licences use an SPDX expression such as `MIT AND Apache-2.0` and skip the root notice.
 
-```toml
-[scan]
-exclude = ["vendor", "build"]
-```
+`check` replaces the removed `scan` command.
 
 ## Configuration
 
-Licencify supports layered configuration: global, project-level, and per-directory overrides.
+Shared project config lives at `${PRJ_CONFIG_HOME:-$PRJ_ROOT/.config}/licencify/config.toml`.
+Local overrides live in the adjacent `config.local.toml`.
+Global defaults live at `$XDG_CONFIG_HOME/licencify/config.toml`, or the platform config directory.
 
-Initialise a default config:
+`PRJ_ROOT` may select an absolute root containing the current directory. Otherwise Licencify uses the Git worktree root, the highest ancestor with a shared config, or the current directory. Root-level `.licencify.toml` and `licencify.toml` are not loaded as the active project config.
 
-```bash
-licencify config init
-```
+Active files use `version = 1` and `licencify-version = 1`. `[default].licence` is an SPDX expression. `config set` writes typed values with `--local`, `--global`, or `--annotation`.
 
 ```bash
 licencify config get licence
 licencify config list
 licencify config set update-manifest=false
-licencify config set additional-licences=[]
+licencify config migrate
 ```
 
-### Config locations
-
-- **Global defaults**: `$XDG_CONFIG_HOME/licencify/config.toml` (or the platform config directory)
-- **Shared project config**: `${PRJ_CONFIG_HOME:-$PRJ_ROOT/.config}/licencify/config.toml`
-- **Local project overrides**: the adjacent `config.local.toml`
-
-`PRJ_ROOT` may select an absolute root containing the current directory. Otherwise Licencify uses the Git worktree root, the highest ancestor with a shared config, or the current directory. Root-level `.licencify.toml` and `licencify.toml` are not loaded. `config init` creates only the shared project config without overwriting it.
-
-Global defaults are overridden, field by field, by shared project defaults, matching shared `[[subdirs]]` entries (shallow to deep), local defaults, matching local entries (shallow to deep), then CLI options. An empty `additional-licences` array clears inherited additional IDs.
-
-`apply` leaves package manifests unchanged by default. Set `update-manifest = true`
-to enable updates in configuration; `--update-manifest` and
-`--no-update-manifest` override that setting for one invocation.
-
-`config get` prints one effective field; `config list` identifies loaded files and prints effective values.
-
-`config set <option>=<value>` parses one TOML value. Multi-word keys use hyphens, and `basename` accepts `licence`, `license`, or `copying`.
-
-From a subdirectory, `config set` writes an exact-path `[[subdirs]]` entry. A masking local override is updated with a warning. Unknown keys warn and are ignored; invalid values for known keys fail.
-
-### Subdirectory overrides
-
-Define rules in either root project config, not in child config files:
-
-```toml
-[default]
-author = "Jane Doe"
-licence = "MIT"
-
-[[subdirs]]
-path = "docs"
-licence = "CC0-1.0"
-
-[[subdirs]]
-path = "docs/api"
-additional-licences = []
-```
-
-Paths are relative to the project root; paths that escape it are rejected. Child config files on the path to the current directory are ignored with a warning.
-
-`add` and `update` preserve comments and unrelated settings when recording the selected licence, author, and format. From a subdirectory, interactive use asks whether to update shared defaults or the exact subdirectory rule; `--yes` and noninteractive use select the exact rule.
-
-Set `--config-target shared` or `--config-target subdir` explicitly. If a local override masks the chosen fields, the winning local entry is updated instead. `--verbose` reports setting sources without printing their values.
+`[[subdirs]]`, `[scan]`, and `additional-licences` are not active fields. `config migrate` still reads those legacy keys and converts what it can into version 1 annotations and `ignore-patterns`. Run `licencify config migrate` before other commands when a file still contains them. The JSON Schema is `schema/config.json`. There is no `schema` command.
 
 ## Licence templates
 
@@ -386,40 +176,7 @@ When no higher-priority custom template exists, Licencify uses cached SPDX detai
 
 ### Template cache
 
-```text
-Manage global SPDX detail cache
-
-Usage: licencify cache <COMMAND>
-
-Commands:
-  clear      Clear all cached SPDX details
-  info       Show cache directory location and size
-  fetch-all  Pre-fetch and cache all license templates from SPDX
-  help       Print this message or the help of the given subcommand(s)
-
-Options:
-  -h, --help  Print help
-```
-
-## Generating config schema
-
-```text
-Generate JSON schema for config file
-
-Usage: licencify schema [OPTIONS]
-
-Options:
-  -o, --output <OUTPUT>  Output file path (default: licencify-schema.json) [default: licencify-schema.json]
-  -h, --help             Print help
-```
-
-Example:
-
-```bash
-licencify schema --output licencify-schema.json
-```
-
-The generated schema provides validation and auto-completion for your editor.
+`licencify cache` prints the cache directory, file count, and size. `cache update` refreshes `licenses.json`. `cache fetch` downloads uncached detail JSON. `cache clear` removes cached SPDX details. `cache info` and `cache fetch-all` exit 2.
 
 ## Licence
 
