@@ -118,7 +118,8 @@ pub fn main() -> anyhow::Result<()> {
             manifest_override(update_manifest, no_update_manifest),
             no_file,
         ),
-        Commands::Detect => commands::cmd_detect(),
+        Commands::Detect { file, exceptions } => commands::cmd_detect(file.as_deref(), exceptions),
+        Commands::Licence { action } => commands::cmd_licence(action),
         Commands::Scan { id } => commands::cmd_scan(id.as_deref()),
         Commands::Update {
             spdx,

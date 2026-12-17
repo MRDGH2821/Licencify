@@ -875,9 +875,10 @@ fn chain_files<'a>(ready: &'a [ReadyFile], dirs: &[PathBuf], role: Role) -> Vec<
 fn discover(root: &Path, focus: &str, whole_tree: bool) -> Result<Vec<SourceFile>> {
     let mut files = Vec::new();
     if let Some(path) = existing_file(&Config::global_path()?)
-        && let Some(file) = read_source(&path, root, Role::Global)? {
-            files.push(file);
-        }
+        && let Some(file) = read_source(&path, root, Role::Global)?
+    {
+        files.push(file);
+    }
     let dirs = if whole_tree {
         let mut walked = Vec::new();
         walk_dirs(root, &mut walked);
@@ -1992,7 +1993,11 @@ fn migrate_value(
             unpreserved.push("global config cannot contain [[subdirs]]".into());
         } else if let Some(subdirs) = table.get("subdirs").and_then(toml::Value::as_array) {
             for (index, subdir) in subdirs.iter().enumerate() {
-                if let Some(table) = annotation_from_subdir(subdir, index, allow_spdx, &mut unpreserved)? { annotations.push(table) }
+                if let Some(table) =
+                    annotation_from_subdir(subdir, index, allow_spdx, &mut unpreserved)?
+                {
+                    annotations.push(table)
+                }
             }
         }
         if !annotations.is_empty() {

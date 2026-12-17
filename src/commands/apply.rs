@@ -29,7 +29,9 @@ pub fn cmd_apply(
             "Repeated licence id: {id}"
         );
     }
-    let has_proprietary = selected.iter().any(|id| id == "proprietary");
+    let has_proprietary = selected
+        .iter()
+        .any(|id| crate::resolution::is_proprietary_id(id));
     anyhow::ensure!(
         !has_proprietary || selected.len() == 1,
         "proprietary cannot be combined with another licence id"
@@ -176,7 +178,7 @@ pub fn cmd_apply(
 
         super::generate::write_missing_extras(&extras.missing)?;
     }
-    if update_manifest && no_file && spdx == "proprietary" {
+    if update_manifest && no_file && crate::resolution::is_proprietary_id(&spdx) {
         project::require_primary_notice(&*fs)?;
     }
 

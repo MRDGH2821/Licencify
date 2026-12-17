@@ -362,8 +362,10 @@ fn same_id(left: &str, right: &str) -> bool {
 
 fn canon_id(id: &str) -> String {
     let lower = id.to_ascii_lowercase();
-    if lower == "proprietary" || lower == "unlicensed" {
-        "unlicensed".to_string()
+    if lower == "proprietary" || lower == "licenseref-proprietary" {
+        "LicenseRef-Proprietary".to_string()
+    } else if lower == "unlicensed" {
+        "UNLICENSED".to_string()
     } else {
         lower
     }

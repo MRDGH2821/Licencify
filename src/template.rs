@@ -44,6 +44,25 @@ static RE_HOLDERS: LazyLock<Regex> =
 
 /// Render a license template with full context (company, email, date).
 pub fn render_with_context(template: &str, ctx: &RenderContext) -> Result<String> {
+    static RE_UNKNOWN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}").unwrap());
+    let recognized = ["year", "author", "company", "email", "date"];
+    let mut protected = Vec::new();
+    let mut safe_template = template.to_string();
+    for matched in RE_UNKNOWN.find_iter(template) {
+        let text = matched.as_str();
+        let name = RE_UNKNOWN
+            .captures(text)
+            .and_then(|captures| captures.get(1))
+            .map(|value| value.as_str())
+            .unwrap_or("");
+        if !recognized.contains(&name) {
+            let sentinel = format!("__LICENCIFY_UNKNOWN_{}__", protected.len());
+            protected.push((sentinel.clone(), text.to_string()));
+            safe_template = safe_template.replace(text, &sentinel);
+        }
+    }
+
     // Step 1: Try Tera rendering for {{ year }}, {{ author }}, {{ company }}, etc.
     let mut tera_ctx = TeraContext::new();
     tera_ctx.insert("year", &ctx.year);
@@ -51,11 +70,15 @@ pub fn render_with_context(template: &str, ctx: &RenderContext) -> Result<String
     tera_ctx.insert("company", &ctx.company);
     tera_ctx.insert("email", &ctx.email);
     tera_ctx.insert("date", &ctx.date);
-    let rendered =
-        Tera::one_off(template, &tera_ctx, false).context("Failed to render license template")?;
+    let rendered = Tera::one_off(&safe_template, &tera_ctx, false)
+        .context("Failed to render license template")?;
 
     // Step 2: Post-replace SPDX-style <year>, <author>, <copyright holders> placeholders
     let result = replace_spdx_placeholders(&rendered, &ctx.year, &ctx.author);
+    let mut result = result;
+    for (sentinel, original) in protected {
+        result = result.replace(&sentinel, &original);
+    }
     Ok(result)
 }
 
@@ -202,7 +225,7 @@ mod tests {
 
     #[test]
     fn render_proprietary_template_txt() {
-        let tmpl = include_str!("../templates/licence/proprietary.tera");
+        let tmpl = include_str!("../templates/licence/LicenseRef-Proprietary.tera");
         let ctx = render_context("2024", "Alice", Some("Acme Corp"), Some("alice@acme.com"));
         let result = render_with_context(tmpl, &ctx).unwrap();
         assert!(result.contains("Acme Corp"));
@@ -214,7 +237,7 @@ mod tests {
 
     #[test]
     fn render_proprietary_template_html() {
-        let tmpl = include_str!("../templates/licence/proprietary.html.tera");
+        let tmpl = include_str!("../templates/licence/LicenseRef-Proprietary.html.tera");
         let ctx = render_context("2024", "Alice", Some("Acme Corp"), Some("alice@acme.com"));
         let result = render_with_context(tmpl, &ctx).unwrap();
         assert!(result.contains("<pre>"));
@@ -225,7 +248,7 @@ mod tests {
 
     #[test]
     fn render_mit_template_html() {
-        let tmpl = include_str!("../templates/licence/mit.html.tera");
+        let tmpl = include_str!("../templates/licence/MIT.html.tera");
         let ctx = render_context("2024", "Alice", None, None);
         let result = render_with_context(tmpl, &ctx).unwrap();
         assert!(result.contains("<!DOCTYPE html>"));
@@ -237,7 +260,7 @@ mod tests {
 
     #[test]
     fn render_mit_template_txt() {
-        let tmpl = include_str!("../templates/licence/mit.tera");
+        let tmpl = include_str!("../templates/licence/MIT.tera");
         let ctx = render_context("2024", "Alice", None, None);
         let result = render_with_context(tmpl, &ctx).unwrap();
         assert!(!result.contains("<pre>"));

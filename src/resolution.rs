@@ -58,14 +58,15 @@ pub fn resolve_context(
 /// Stored licence id for configuration and manifests.
 pub fn canonical_licence_id(requested: &str, provider_id: &str) -> String {
     if is_proprietary_id(requested) || is_proprietary_id(provider_id) {
-        "proprietary".to_string()
+        "LicenseRef-Proprietary".to_string()
     } else {
         provider_id.to_string()
     }
 }
 
-fn is_proprietary_id(spdx_id: &str) -> bool {
+pub fn is_proprietary_id(spdx_id: &str) -> bool {
     spdx_id.eq_ignore_ascii_case("proprietary")
+        || spdx_id.eq_ignore_ascii_case("LicenseRef-Proprietary")
 }
 
 /// Resolve custom, SPDX detail, and bundled templates in source and format order.
@@ -78,7 +79,11 @@ pub fn resolve_template(
     validate_template_id(spdx_id)?;
     reject_proprietary_extras(spdx_id, config)?;
     let proprietary = is_proprietary_id(spdx_id);
-    let template_id = if proprietary { "proprietary" } else { spdx_id };
+    let template_id = if proprietary {
+        "LicenseRef-Proprietary"
+    } else {
+        spdx_id
+    };
     let html_format = !matches!(format, LicenseFormat::Txt);
     let template_format = if html_format { "html" } else { "txt" };
 
@@ -205,6 +210,27 @@ fn validate_template_id(spdx_id: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn template_filename(spdx_id: &str, format: &str) -> String {
+    if format == "html" {
+        format!("{spdx_id}.html.tera")
+    } else {
+        format!("{spdx_id}.tera")
+    }
+}
+
+fn legacy_template_filename(spdx_id: &str, format: &str) -> String {
+    let legacy = if spdx_id.eq_ignore_ascii_case("LicenseRef-Proprietary") {
+        "proprietary".to_string()
+    } else {
+        spdx_id.to_ascii_lowercase()
+    };
+    if format == "html" {
+        format!("{legacy}.html.tera")
+    } else {
+        format!("{legacy}.tera")
+    }
+}
+
 fn find_custom_template(
     spdx_id: &str,
     format: &str,
@@ -213,11 +239,8 @@ fn find_custom_template(
     use crate::fs::global_fs;
     use std::path::PathBuf;
 
-    let filename = if format == "html" {
-        format!("{spdx_id}.html.tera")
-    } else {
-        format!("{spdx_id}.tera")
-    };
+    let filename = template_filename(spdx_id, format);
+    let legacy_filename = legacy_template_filename(spdx_id, format);
     let fs = global_fs();
     let project_dir = project_template_dir()?;
     let global_dir = Config::global_path()?
@@ -225,12 +248,21 @@ fn find_custom_template(
         .context("Could not determine global template directory")?
         .join("templates");
     for (dir, source) in [(project_dir, "project"), (global_dir, "global")] {
-        let path = dir.join(&filename);
-        if fs.exists(&path) {
-            let text = fs.read_to_string(&path).with_context(|| {
-                format!("Failed to read {source} custom template {}", path.display())
-            })?;
-            return Ok(Some((text, format!("{source} custom ({})", dir.display()))));
+        for candidate in [&filename, &legacy_filename] {
+            let path = dir.join(candidate);
+            if fs.exists(&path) {
+                let text = fs.read_to_string(&path).with_context(|| {
+                    format!("Failed to read {source} custom template {}", path.display())
+                })?;
+                if candidate == &legacy_filename && candidate != &filename {
+                    crate::config::warn(format!(
+                        "Legacy custom template filename {}; rename to {}",
+                        path.display(),
+                        dir.join(&filename).display()
+                    ));
+                }
+                return Ok(Some((text, format!("{source} custom ({})", dir.display()))));
+            }
         }
     }
 
@@ -240,16 +272,21 @@ fn find_custom_template(
     {
         for dir in paths {
             let dir = PathBuf::from(dir);
-            let path = dir.join(if format == "html" {
-                format!("{spdx_id}.html.tera")
-            } else {
-                format!("{spdx_id}.tera")
-            });
-            if fs.exists(&path) {
-                let text = fs.read_to_string(&path).with_context(|| {
-                    format!("Failed to read custom template {}", path.display())
-                })?;
-                return Ok(Some((text, format!("custom ({})", dir.display()))));
+            for candidate in [&filename, &legacy_filename] {
+                let path = dir.join(candidate);
+                if fs.exists(&path) {
+                    let text = fs.read_to_string(&path).with_context(|| {
+                        format!("Failed to read custom template {}", path.display())
+                    })?;
+                    if candidate == &legacy_filename && candidate != &filename {
+                        crate::config::warn(format!(
+                            "Legacy custom template filename {}; rename to {}",
+                            path.display(),
+                            dir.join(&filename).display()
+                        ));
+                    }
+                    return Ok(Some((text, format!("custom ({})", dir.display()))));
+                }
             }
         }
     }
@@ -265,7 +302,12 @@ fn project_template_dir() -> anyhow::Result<std::path::PathBuf> {
 }
 
 fn bundled_template(spdx_id: &str, format: &str) -> Option<String> {
-    let templates = licences::get(&spdx_id.to_lowercase())?;
+    let key = if spdx_id.eq_ignore_ascii_case("LicenseRef-Proprietary") {
+        "proprietary".to_string()
+    } else {
+        spdx_id.to_lowercase()
+    };
+    let templates = licences::get(&key)?;
     let text = if format == "html" {
         templates.html
     } else {
@@ -432,7 +474,7 @@ mod tests {
     fn canonical_licence_id_keeps_proprietary() {
         assert_eq!(
             canonical_licence_id("proprietary", "proprietary"),
-            "proprietary"
+            "LicenseRef-Proprietary"
         );
         assert_eq!(canonical_licence_id("MIT", "MIT"), "MIT");
     }
