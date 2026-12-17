@@ -82,7 +82,16 @@ fn config_value(config: &Config, key: &str) -> Option<String> {
         "author" => default.author.as_deref()?.to_owned(),
         "company" => default.company.as_deref()?.to_owned(),
         "email" => default.email.as_deref()?.to_owned(),
-        "licence" => default.license.as_deref()?.to_owned(),
+        "licence" => {
+            let value = default.license.as_deref()?;
+            if value.eq_ignore_ascii_case("proprietary")
+                || value.eq_ignore_ascii_case("LicenseRef-Proprietary")
+            {
+                "LicenseRef-Proprietary".to_string()
+            } else {
+                value.to_string()
+            }
+        }
         "format" => default.format.as_deref()?.to_owned(),
         "year" => default.year.as_deref()?.to_owned(),
         "basename" => default.basename.as_deref()?.to_owned(),
