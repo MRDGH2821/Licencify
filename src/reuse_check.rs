@@ -535,15 +535,13 @@ fn build_vcs_matcher(
         }
     }
 
-    if root.join(".fossil-settings").is_dir()
-        && let Some(path) = listed
-            .iter()
-            .find(|(rel, _)| rel == ".fossil-settings/ignore-glob")
-            .map(|(_, path)| path)
-    {
-        match build_plain_vcs_matcher(root, path, "Fossil", ".fossil-settings/ignore-glob") {
-            Ok(matcher) => vcs.matchers.push(matcher),
-            Err(finding) => findings.push(finding),
+    if root.join(".fossil-settings").is_dir() {
+        let path = root.join(".fossil-settings/ignore-glob");
+        if path.is_file() {
+            match build_plain_vcs_matcher(root, &path, "Fossil", ".fossil-settings/ignore-glob") {
+                Ok(matcher) => vcs.matchers.push(matcher),
+                Err(finding) => findings.push(finding),
+            }
         }
     }
 
