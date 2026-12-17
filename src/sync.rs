@@ -28,6 +28,7 @@ struct Ann {
 
 pub(crate) fn sync(dry_run: bool, yes: bool) -> Result<()> {
     let root = crate::config::Config::project_root()?.canonicalize()?;
+    crate::nested_config::reject_legacy_tree(&root)?;
     let plan = plan_updates(&root, &[]);
     for error in &plan.errors {
         eprintln!("{error}");

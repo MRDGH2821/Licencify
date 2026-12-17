@@ -138,6 +138,8 @@ fn namespace_token(name: &str) -> String {
 }
 
 pub(crate) fn check(paths: &[PathBuf]) -> Result<()> {
+    let root = crate::config::Config::project_root()?;
+    crate::nested_config::reject_legacy_tree(&root)?;
     let survey = survey(paths)?;
     if crate::config::invocation().json {
         println!("{}", serde_json::to_string(&survey.json())?);
