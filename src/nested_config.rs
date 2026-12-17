@@ -1448,6 +1448,85 @@ fn valid_licence(value: &str, index: &crate::spdx::SpdxIndex) -> bool {
             || index.find(value).is_some())
 }
 
+pub(crate) fn reject_legacy_tree(root: &Path) -> Result<()> {
+    walk_legacy(root, root)
+}
+
+fn walk_legacy(dir: &Path, root: &Path) -> Result<()> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return Ok(()),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_name() == ".git" || entry.file_name() == "target" {
+            continue;
+        }
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            walk_legacy(&path, root)?;
+            continue;
+        }
+        if !kind.is_file() {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if !is_nested_config_rel(&rel) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        migration_required(&path, &text)?;
+    }
+    Ok(())
+}
+
+fn migration_required(path: &Path, text: &str) -> Result<()> {
+    let Ok(value) = toml::from_str::<toml::Value>(text) else {
+        return Ok(());
+    };
+    if !legacy_shape(&value) {
+        return Ok(());
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    let shared = !file_name.ends_with(".local.toml");
+    let role = if shared { Role::Shared } else { Role::Local };
+    let (body, unpreserved) = migrate_value(&value, shared, role)?;
+    let mut preview = format!("Would migrate {}\n{body}\n", path.display());
+    for item in unpreserved {
+        preview.push_str(&format!("cannot preserve: {item}\n"));
+    }
+    bail!(
+        "{preview}Configuration must be migrated before continuing. Run `licencify config migrate`."
+    )
+}
+
+fn legacy_shape(value: &toml::Value) -> bool {
+    value.get("version").is_none()
+        || value.get("subdirs").is_some()
+        || value.get("scan").is_some()
+        || has_additional(value)
+}
+
+pub(crate) fn is_nested_config_rel(rel: &str) -> bool {
+    SHARED_RELATIVE.iter().any(|name| {
+        let local = local_relative(name);
+        rel == *name
+            || rel.ends_with(&format!("/{name}"))
+            || rel == local
+            || rel.ends_with(&format!("/{local}"))
+    })
+}
+
 fn guard_ready(files: &[SourceFile]) -> Result<Vec<ReadyFile>> {
     let mut ready = Vec::new();
     let mut legacy = Vec::new();

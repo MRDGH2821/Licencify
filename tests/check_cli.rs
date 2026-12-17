@@ -123,6 +123,38 @@ fn write(root: &Path, rel: &str, body: &str) {
 }
 
 #[test]
+fn check_stops_on_unversioned_and_subdir_config() {
+    let unversioned = Project::plain();
+    write(
+        &unversioned.root,
+        "licencify.toml",
+        "[default]\nlicence = \"MIT\"\n",
+    );
+    let output = unversioned.run(&["check"]);
+    assert_ne!(code(&output), 0, "{}", text(&output.stdout));
+    assert!(
+        text(&output.stderr).contains("config migrate"),
+        "{}",
+        text(&output.stderr)
+    );
+    assert!(!text(&output.stdout).contains("compliant"));
+
+    let subdirs = Project::plain();
+    write(
+        &subdirs.root,
+        ".config/licencify.toml",
+        "version = 1\nlicencify-version = 1\n\n[[subdirs]]\npath = \"docs\"\nlicence = \"MIT\"\n",
+    );
+    let flagged = subdirs.run(&["--no-input", "check"]);
+    assert_ne!(code(&flagged), 0, "{}", text(&flagged.stdout));
+    assert!(
+        text(&flagged.stderr).contains("config migrate"),
+        "{}",
+        text(&flagged.stderr)
+    );
+}
+
+#[test]
 fn check_reports_reuse_3_3_for_a_compliant_project_without_writing() {
     let project = Project::git();
     write(

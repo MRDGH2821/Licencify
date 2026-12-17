@@ -880,6 +880,26 @@ fn versioned_config(body: &str) -> String {
 }
 
 #[test]
+fn sync_stops_on_a_subdir_config() {
+    let project = Project::git();
+    write(
+        &project.root,
+        "licencify.toml",
+        "version = 1\nlicencify-version = 1\n\n[[subdirs]]\npath = \"docs\"\nlicence = \"MIT\"\n",
+    );
+
+    let output = project.run(&["sync", "--yes"]);
+
+    assert_ne!(code(&output), 0, "{}", text(&output.stdout));
+    assert!(
+        text(&output.stderr).contains("config migrate"),
+        "{}",
+        text(&output.stderr)
+    );
+    assert!(!project.root.join("REUSE.toml").exists());
+}
+
+#[test]
 fn sync_without_yes_does_not_write_when_stdin_is_not_a_terminal() {
     let project = Project::git();
     write(&project.root, "src/bar.rs", "fn bar() {}\n");
