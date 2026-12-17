@@ -72,6 +72,8 @@ pub enum AnnotateStyle {
     Header,
     /// Adjacent `.license` file.
     LicenseFile,
+    /// `REUSE.toml` annotation.
+    ReuseToml,
 }
 
 #[derive(Subcommand)]
@@ -172,6 +174,10 @@ pub enum Commands {
         /// Where to record the metadata.
         #[arg(long, value_enum, default_value = "auto")]
         style: AnnotateStyle,
+
+        /// Write new REUSE.toml entries with precedence = "override".
+        #[arg(long)]
+        override_reuse: bool,
 
         /// Apply the planned writes without prompting.
         #[arg(short = 'y', short_alias = 'Y', long)]

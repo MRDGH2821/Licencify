@@ -14,6 +14,7 @@ pub(crate) struct Request {
     pub author: Option<String>,
     pub year: Option<String>,
     pub style: AnnotateStyle,
+    pub override_reuse: bool,
     pub yes: bool,
 }
 
@@ -52,6 +53,7 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
     let matcher = ignore_matcher(&root, &files)?;
     let mut changes = Vec::new();
     let mut errors = Vec::new();
+    let mut reuse_paths = Vec::new();
     for (rel, path) in &files {
         if let Some(selected) = &selected
             && !in_selection(rel, selected)
@@ -62,9 +64,23 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
             continue;
         }
         match plan_file(rel, path, request.style, &copyright, &expression) {
+            Ok(FilePlan::Write(change)) => changes.push(change),
+            Ok(FilePlan::Skip) => {}
+            Ok(FilePlan::Reuse) => reuse_paths.push(rel.clone()),
+            Err(message) => errors.push(format!("{rel}: {message}")),
+        }
+    }
+    if !reuse_paths.is_empty() {
+        match plan_reuse_toml(
+            &root,
+            &reuse_paths,
+            &copyright,
+            &expression,
+            request.override_reuse,
+        ) {
             Ok(Some(change)) => changes.push(change),
             Ok(None) => {}
-            Err(message) => errors.push(format!("{rel}: {message}")),
+            Err(message) => errors.push(message),
         }
     }
     for id in expression_ids(&expression) {
@@ -241,13 +257,22 @@ fn ignored(matcher: &ignore::gitignore::Gitignore, path: &Path) -> bool {
     )
 }
 
+enum FilePlan {
+    Write(Change),
+    Skip,
+    Reuse,
+}
+
 fn plan_file(
     rel: &str,
     path: &Path,
     style: AnnotateStyle,
     copyright: &str,
     licence: &str,
-) -> std::result::Result<Option<Change>, String> {
+) -> std::result::Result<FilePlan, String> {
+    if style == AnnotateStyle::ReuseToml {
+        return Ok(FilePlan::Reuse);
+    }
     let bytes = std::fs::read(path).map_err(|_| "unreadable file".to_string())?;
     let binary = bytes.contains(&0);
     let text = if binary {
@@ -259,6 +284,7 @@ fn plan_file(
         AnnotateStyle::Header => true,
         AnnotateStyle::LicenseFile => false,
         AnnotateStyle::Auto => !binary && comment_style(rel).is_some(),
+        AnnotateStyle::ReuseToml => return Ok(FilePlan::Reuse),
     };
     if use_header {
         let comment = comment_style(rel)
@@ -277,18 +303,18 @@ fn plan_header_text(
     comment: Comment,
     copyright: &str,
     licence: &str,
-) -> std::result::Result<Option<Change>, String> {
+) -> std::result::Result<FilePlan, String> {
     let (copyrights, licences) = notices(text);
     if copyrights.is_empty() && licences.is_empty() {
         let header = render_header(comment, copyright, licence);
-        return Ok(Some(Change {
+        return Ok(FilePlan::Write(Change {
             rel: rel.to_string(),
             contents: prepend_header(text, &header),
             summary: "add header".to_string(),
         }));
     }
     if copyrights == [copyright.to_string()] && licences == [licence.to_string()] {
-        return Ok(None);
+        return Ok(FilePlan::Skip);
     }
     Err("existing SPDX metadata conflicts; use --augment or --replace".to_string())
 }
@@ -298,7 +324,7 @@ fn plan_sidecar(
     path: &Path,
     copyright: &str,
     licence: &str,
-) -> std::result::Result<Option<Change>, String> {
+) -> std::result::Result<FilePlan, String> {
     let sidecar_rel = format!("{rel}.license");
     let sidecar = sidecar_path(path);
     let text = if sidecar.is_file() {
@@ -308,7 +334,7 @@ fn plan_sidecar(
     };
     let (copyrights, licences) = notices(&text);
     if copyrights.is_empty() && licences.is_empty() {
-        return Ok(Some(Change {
+        return Ok(FilePlan::Write(Change {
             rel: sidecar_rel,
             contents: format!(
                 "SPDX-FileCopyrightText: {copyright}\nSPDX-License-Identifier: {licence}\n"
@@ -317,7 +343,7 @@ fn plan_sidecar(
         }));
     }
     if copyrights == [copyright.to_string()] && licences == [licence.to_string()] {
-        return Ok(None);
+        return Ok(FilePlan::Skip);
     }
     Err(format!(
         "existing SPDX metadata in {sidecar_rel} conflicts; use --augment or --replace"
@@ -442,6 +468,134 @@ fn licence_text(id: &str, year: &str, author: &str) -> std::result::Result<Strin
         &template::render_context(year, author, Some(author), None),
     )
     .map_err(|error| error.to_string())
+}
+
+fn plan_reuse_toml(
+    root: &Path,
+    paths: &[String],
+    copyright: &str,
+    licence: &str,
+    override_reuse: bool,
+) -> std::result::Result<Option<Change>, String> {
+    let path = root.join("REUSE.toml");
+    let mut doc = if path.is_file() {
+        let text =
+            std::fs::read_to_string(&path).map_err(|_| "unreadable REUSE.toml".to_string())?;
+        text.parse::<toml_edit::DocumentMut>()
+            .map_err(|_| "malformed REUSE.toml".to_string())?
+    } else {
+        let mut doc = toml_edit::DocumentMut::new();
+        doc.insert("version", toml_edit::value(1_i64));
+        doc
+    };
+    if doc.get("version").is_none() {
+        doc.insert("version", toml_edit::value(1_i64));
+    }
+    let mut changed = false;
+    for rel in paths {
+        if upsert_annotation(&mut doc, rel, copyright, licence, override_reuse)? {
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    Ok(Some(Change {
+        rel: "REUSE.toml".to_string(),
+        contents: ensure_spdx_header(&doc.to_string(), copyright, licence),
+        summary: "update REUSE.toml".to_string(),
+    }))
+}
+
+fn ensure_spdx_header(body: &str, copyright: &str, licence: &str) -> String {
+    let (copyrights, licences) = notices(body);
+    if copyrights.is_empty() && licences.is_empty() {
+        format!(
+            "# SPDX-FileCopyrightText: {copyright}\n# SPDX-License-Identifier: {licence}\n{body}"
+        )
+    } else {
+        body.to_string()
+    }
+}
+
+fn upsert_annotation(
+    doc: &mut toml_edit::DocumentMut,
+    rel: &str,
+    copyright: &str,
+    licence: &str,
+    override_reuse: bool,
+) -> std::result::Result<bool, String> {
+    let precedence = if override_reuse {
+        "override"
+    } else {
+        "closest"
+    };
+    if !doc.contains_key("annotations") {
+        doc.insert(
+            "annotations",
+            toml_edit::Item::ArrayOfTables(toml_edit::ArrayOfTables::new()),
+        );
+    }
+    let array = doc
+        .get_mut("annotations")
+        .and_then(toml_edit::Item::as_array_of_tables_mut)
+        .ok_or_else(|| "annotations must be an array of tables".to_string())?;
+    for table in array.iter_mut() {
+        if !annotation_paths(table).iter().any(|path| path == rel) {
+            continue;
+        }
+        let same = spdx_values(table, "SPDX-FileCopyrightText") == [copyright.to_string()]
+            && spdx_values(table, "SPDX-License-Identifier") == [licence.to_string()]
+            && table
+                .get("precedence")
+                .and_then(toml_edit::Item::as_str)
+                .unwrap_or("closest")
+                == precedence;
+        if same {
+            return Ok(false);
+        }
+        return Err(format!(
+            "REUSE.toml annotation for `{rel}` conflicts; use --augment or --replace"
+        ));
+    }
+    let mut table = toml_edit::Table::new();
+    table.insert("path", toml_edit::value(rel));
+    if override_reuse {
+        table.insert("precedence", toml_edit::value("override"));
+    }
+    table.insert("SPDX-FileCopyrightText", toml_edit::value(copyright));
+    table.insert("SPDX-License-Identifier", toml_edit::value(licence));
+    array.push(table);
+    Ok(true)
+}
+
+fn annotation_paths(table: &toml_edit::Table) -> Vec<String> {
+    match table.get("path") {
+        Some(item) => item_strings(item),
+        None => Vec::new(),
+    }
+}
+
+fn spdx_values(table: &toml_edit::Table, key: &str) -> Vec<String> {
+    match table.get(key) {
+        Some(item) => item_strings(item),
+        None => Vec::new(),
+    }
+}
+
+fn item_strings(item: &toml_edit::Item) -> Vec<String> {
+    if let Some(text) = item.as_str() {
+        return vec![text.to_string()];
+    }
+    item.as_array()
+        .map(|array| {
+            array
+                .iter()
+                .filter_map(toml_edit::Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn print_plan(changes: &[Change]) {

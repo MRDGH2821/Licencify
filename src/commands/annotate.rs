@@ -8,6 +8,7 @@ pub fn cmd_annotate(
     author: Option<String>,
     year: Option<String>,
     style: AnnotateStyle,
+    override_reuse: bool,
     yes: bool,
 ) -> anyhow::Result<()> {
     crate::annotate::annotate(crate::annotate::Request {
@@ -16,6 +17,7 @@ pub fn cmd_annotate(
         author,
         year,
         style,
+        override_reuse,
         yes,
     })
 }

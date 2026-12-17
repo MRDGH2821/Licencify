@@ -156,8 +156,9 @@ pub fn main() -> anyhow::Result<()> {
             author,
             year,
             style,
+            override_reuse,
             yes,
-        } => commands::cmd_annotate(paths, licence, author, year, style, yes),
+        } => commands::cmd_annotate(paths, licence, author, year, style, override_reuse, yes),
         Commands::Report {
             output,
             creator_person,
