@@ -2,6 +2,7 @@ use serde::Deserialize;
 use std::path::Path;
 
 const SPDX_INDEX: &str = include_str!("../data/licenses.json");
+const SPDX_EXCEPTION_INDEX: &str = include_str!("../data/exceptions.json");
 
 #[derive(Debug, Deserialize)]
 pub struct SpdxIndex {
@@ -32,6 +33,43 @@ pub struct SpdxLicenseDetail {
     pub license_text: String,
     #[serde(default, rename = "licenseTextHtml")]
     pub license_text_html: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SpdxExceptionIndex {
+    pub exceptions: Vec<SpdxException>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct SpdxException {
+    #[serde(rename = "licenseExceptionId")]
+    pub exception_id: String,
+    pub name: String,
+    #[serde(default, rename = "isDeprecatedLicenseId")]
+    pub is_deprecated: bool,
+}
+
+impl SpdxExceptionIndex {
+    pub fn load_embedded() -> anyhow::Result<Self> {
+        Ok(serde_json::from_str(SPDX_EXCEPTION_INDEX)?)
+    }
+
+    pub fn load_with_cache(cache_dir: &Path) -> anyhow::Result<Self> {
+        let fs = crate::fs::global_fs();
+        let index_path = cache_dir.join("exceptions.json");
+        if let Some(content) = fs.read_to_string(&index_path)
+            && let Ok(index) = serde_json::from_str::<SpdxExceptionIndex>(&content)
+        {
+            return Ok(index);
+        }
+        Self::load_embedded()
+    }
+
+    pub fn find(&self, exception_id: &str) -> Option<&SpdxException> {
+        self.exceptions
+            .iter()
+            .find(|exception| exception.exception_id == exception_id)
+    }
 }
 
 impl SpdxIndex {

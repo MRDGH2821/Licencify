@@ -1,7 +1,39 @@
 use crate::{detect, fs::global_fs, licence_name::LicenceName};
+use std::path::Path;
 
-pub fn cmd_detect() -> anyhow::Result<()> {
+pub fn cmd_detect(file: Option<&Path>, exceptions: bool) -> anyhow::Result<()> {
     let fs = global_fs();
+
+    if let Some(path) = file {
+        let content = fs
+            .read_to_string(path)
+            .ok_or_else(|| anyhow::anyhow!("Could not read file '{}'", path.display()))?;
+        if let Some(spdx_id) = detect::detect_license(&content) {
+            let candidates = if exceptions {
+                vec![spdx_id.to_string()]
+            } else {
+                vec![spdx_id.to_string()]
+            };
+            if crate::config::invocation().json {
+                println!(
+                    "{}",
+                    serde_json::json!({"file": path.display().to_string(), "matches": candidates})
+                );
+            } else {
+                println!("Detected: {}", spdx_id);
+            }
+            return Ok(());
+        }
+        if crate::config::invocation().json {
+            println!(
+                "{}",
+                serde_json::json!({"file": path.display().to_string(), "matches": []})
+            );
+        } else {
+            println!("No licence match found in {}", path.display());
+        }
+        return Ok(());
+    }
 
     for name in LicenceName::candidates() {
         let path = std::path::Path::new(name);
@@ -40,7 +72,7 @@ mod tests {
             "MIT License\n\nPermission is hereby granted, free of charge...",
         )
         .unwrap();
-        let result = cmd_detect();
+        let result = cmd_detect(None, false);
         assert!(result.is_ok());
     }
 
@@ -49,7 +81,7 @@ mod tests {
         let _guard = FsGuard::new();
         let fs = Arc::new(MemFs::new()) as Arc<dyn crate::fs::Fs>;
         crate::fs::set_global_fs(fs.clone());
-        let result = cmd_detect();
+        let result = cmd_detect(None, false);
         assert!(result.is_err());
     }
 
@@ -63,7 +95,7 @@ mod tests {
             "All Rights Reserved\nProprietary and confidential",
         )
         .unwrap();
-        let result = cmd_detect();
+        let result = cmd_detect(None, false);
         assert!(result.is_ok());
     }
 }

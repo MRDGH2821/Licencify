@@ -3,7 +3,7 @@
 pub fn detect_license(text: &str) -> Option<&'static str> {
     let lower = text.to_lowercase();
     if lower.contains("all rights reserved") && lower.contains("proprietary and confidential") {
-        return Some("UNLICENSED");
+        return Some("LicenseRef-Proprietary");
     }
     if lower.contains("mit license")
         || lower.contains("permission is hereby granted, free of charge")
@@ -128,6 +128,6 @@ mod tests {
             Unauthorized copying of this file, via any medium is strictly prohibited\n\
             Proprietary and confidential\n\
             Written by Alice <alice@acme.com>, 2024-06-19";
-        assert_eq!(detect_license(text), Some("UNLICENSED"));
+        assert_eq!(detect_license(text), Some("LicenseRef-Proprietary"));
     }
 }

@@ -9,6 +9,7 @@ mod python;
 
 fn is_proprietary_selection(license_id: &str) -> bool {
     license_id.eq_ignore_ascii_case("proprietary")
+        || license_id.eq_ignore_ascii_case("LicenseRef-Proprietary")
 }
 
 /// The single existing primary notice filename. A proprietary manifest must not

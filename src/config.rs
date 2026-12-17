@@ -579,14 +579,12 @@ fn resolve_layers(
 
 fn ensure_no_proprietary_mix(config: &Config) -> Result<()> {
     let extras = config.default.additional_licences.as_deref().unwrap_or(&[]);
-    let primary_proprietary = config
-        .default
-        .license
-        .as_deref()
-        .is_some_and(|id| id.eq_ignore_ascii_case("proprietary"));
-    let extra_proprietary = extras
-        .iter()
-        .any(|id| id.eq_ignore_ascii_case("proprietary"));
+    let primary_proprietary = config.default.license.as_deref().is_some_and(|id| {
+        id.eq_ignore_ascii_case("proprietary") || id.eq_ignore_ascii_case("LicenseRef-Proprietary")
+    });
+    let extra_proprietary = extras.iter().any(|id| {
+        id.eq_ignore_ascii_case("proprietary") || id.eq_ignore_ascii_case("LicenseRef-Proprietary")
+    });
     if extra_proprietary || (primary_proprietary && !extras.is_empty()) {
         anyhow::bail!(
             "Invalid effective configuration: proprietary cannot be combined with open-source additional licences"
@@ -1192,8 +1190,10 @@ impl Config {
     ) -> Result<()> {
         if let Some(value) = license {
             anyhow::ensure!(
-                value.eq_ignore_ascii_case("proprietary")
-                    || spdx_index.is_some_and(|index| index.find(value).is_some()),
+                !value.eq_ignore_ascii_case("UNLICENSED")
+                    && (value.eq_ignore_ascii_case("proprietary")
+                        || value.eq_ignore_ascii_case("LicenseRef-Proprietary")
+                        || spdx_index.is_some_and(|index| index.find(value).is_some())),
                 "Invalid config value: {} {key}.licence = {:?}",
                 path.display(),
                 value

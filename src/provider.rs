@@ -32,6 +32,16 @@ pub fn spdx_base_url() -> String {
     base.trim_end_matches('/').to_string()
 }
 
+pub fn normalize_license_input(license_id: &str) -> String {
+    if license_id.eq_ignore_ascii_case("proprietary")
+        || license_id.eq_ignore_ascii_case("licenseref-proprietary")
+    {
+        "LicenseRef-Proprietary".to_string()
+    } else {
+        license_id.to_string()
+    }
+}
+
 fn validate_spdx_id(license_id: &str) -> Result<()> {
     anyhow::ensure!(
         !license_id.is_empty()
@@ -93,9 +103,13 @@ impl LicenseProvider {
 
     /// Get structured license info by ID.
     pub fn info(&self, license_id: &str) -> Result<LicenseInfo> {
-        if license_id.eq_ignore_ascii_case("proprietary") {
+        anyhow::ensure!(
+            !license_id.eq_ignore_ascii_case("UNLICENSED"),
+            "Unknown license ID: 'UNLICENSED'"
+        );
+        if normalize_license_input(license_id) == "LicenseRef-Proprietary" {
             return Ok(LicenseInfo {
-                id: "proprietary".to_string(),
+                id: "LicenseRef-Proprietary".to_string(),
                 name: "Proprietary (No Licence)".to_string(),
             });
         }

@@ -80,14 +80,14 @@ pub fn cmd_add(
         return Ok(());
     }
 
-    if no_file && recorded == "proprietary" {
+    if no_file && resolution::is_proprietary_id(&recorded) {
         project::require_primary_notice(&*fs)?;
     }
     let saved =
         super::generate::publish_licence(no_file, &plan, &extras.missing, &recorded, &ctx.author)?;
     if no_file {
         println!("   Skipped licence files (--no-file)");
-    } else if recorded == "proprietary" {
+    } else if resolution::is_proprietary_id(&recorded) {
         println!("✅ Added proprietary notice as {}", plan.path.display());
     } else {
         println!(
@@ -207,7 +207,7 @@ mod tests {
             result.err()
         );
         let saved = fs.read_to_string(&config).unwrap_or_default();
-        assert!(saved.contains("proprietary"), "{saved}");
+        assert!(saved.contains("LicenseRef-Proprietary"), "{saved}");
         assert!(
             !saved.to_ascii_lowercase().contains("unlicensed"),
             "{saved}"
