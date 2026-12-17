@@ -56,13 +56,8 @@ pub fn update_manifest(
     _year: &str,
     additional: &[String],
 ) -> Result<Vec<String>> {
-    if !additional.is_empty() {
-        eprintln!(
-            "Warning: skipping manifest updates; additional-licences does not specify whether the IDs combine with OR or AND"
-        );
-        return Ok(Vec::new());
-    }
     let fs = global_fs();
+    refuse_ambiguous_package_licence(&*fs, license_id, additional)?;
     let mut updated = Vec::new();
     let mut failures = Vec::new();
     for handler in handlers() {
@@ -86,6 +81,121 @@ pub fn update_manifest(
         );
     }
     Ok(updated)
+}
+
+/// A package-level manifest needs one expression. Several licences, or covered
+/// files that disagree with the selected id, are a refusal rather than a guess.
+fn refuse_ambiguous_package_licence(
+    fs: &dyn crate::fs::Fs,
+    license_id: &str,
+    additional: &[String],
+) -> Result<()> {
+    if !additional.is_empty() {
+        let mut ids = vec![license_id.to_string()];
+        ids.extend(additional.iter().cloned());
+        anyhow::bail!(
+            "refusing to guess a package licence expression for {}",
+            ids.join(", ")
+        );
+    }
+    let declared = declared_file_licences(fs);
+    if declared.len() > 1 {
+        anyhow::bail!(
+            "refusing to guess a package licence expression; covered files declare {}",
+            declared.join(", ")
+        );
+    }
+    if let Some(only) = declared.first()
+        && !same_licence(only, license_id)
+    {
+        anyhow::bail!(
+            "refusing to guess a package licence expression; covered files declare {only} and the selected licence is {license_id}"
+        );
+    }
+    Ok(())
+}
+
+fn same_licence(left: &str, right: &str) -> bool {
+    if left.eq_ignore_ascii_case(right) {
+        return true;
+    }
+    is_proprietary_selection(left) && is_proprietary_selection(right)
+}
+
+fn declared_file_licences(fs: &dyn crate::fs::Fs) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut stack = vec![std::path::PathBuf::from(".")];
+    while let Some(dir) = stack.pop() {
+        for child in fs.read_dir(&dir) {
+            let name = child
+                .file_name()
+                .and_then(|item| item.to_str())
+                .unwrap_or("");
+            if name.is_empty()
+                || name == ".git"
+                || name == "target"
+                || name == "node_modules"
+                || name == "LICENSES"
+                || is_licence_filename(name)
+            {
+                continue;
+            }
+            let children = fs.read_dir(&child);
+            if !children.is_empty() {
+                stack.push(child);
+                continue;
+            }
+            let Some(text) = fs.read_to_string(&child) else {
+                continue;
+            };
+            if text.len() > 500_000 || text.contains('\0') {
+                continue;
+            }
+            for id in spdx_identifiers(&text) {
+                if !found
+                    .iter()
+                    .any(|existing: &String| same_licence(existing, &id))
+                {
+                    found.push(id);
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn is_licence_filename(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    stem == "LICENCE"
+        || stem == "LICENSE"
+        || stem == "COPYING"
+        || stem.starts_with("LICENCE-")
+        || stem.starts_with("LICENSE-")
+        || stem.starts_with("COPYING-")
+}
+
+fn spdx_identifiers(text: &str) -> Vec<String> {
+    const TAG: &str = "SPDX-License-Identifier:";
+    let mut ids = Vec::new();
+    for line in text.lines() {
+        let Some(index) = line.find(TAG) else {
+            continue;
+        };
+        let value = line[index + TAG.len()..]
+            .trim()
+            .trim_end_matches("*/")
+            .trim()
+            .trim_end_matches("-->")
+            .trim();
+        if value.is_empty() {
+            continue;
+        }
+        if !ids.iter().any(|existing| existing == value) {
+            ids.push(value.to_string());
+        }
+    }
+    ids
 }
 
 fn handlers() -> Vec<Box<dyn handler::ManifestHandler>> {
