@@ -101,7 +101,7 @@ fn code(output: &Output) -> i32 {
 fn verbose_and_quiet_are_global_and_mutually_exclusive() {
     let project = Project::new();
 
-    let both = project.run(&["--verbose", "--quiet", "list", "--limit", "1"]);
+    let both = project.run(&["--verbose", "--quiet", "licence", "list", "--limit", "1"]);
     assert_eq!(code(&both), 2, "{}", text(&both.stderr));
     let stderr = text(&both.stderr);
     assert!(
@@ -109,7 +109,7 @@ fn verbose_and_quiet_are_global_and_mutually_exclusive() {
         "{stderr}"
     );
 
-    let shorts = project.run(&["list", "-v", "-q"]);
+    let shorts = project.run(&["licence", "list", "-v", "-q"]);
     assert_eq!(code(&shorts), 2, "{}", text(&shorts.stderr));
 
     fs::create_dir_all(project.root.join(".config/licencify")).unwrap();
@@ -140,9 +140,9 @@ fn verbose_and_quiet_are_global_and_mutually_exclusive() {
 fn year_and_format_are_long_only_and_help_has_examples() {
     let project = Project::new();
 
-    let short_year = project.run(&["add", "MIT", "-y", "2026"]);
+    let short_year = project.run(&["licence", "add", "MIT", "-y", "2026"]);
     assert_eq!(code(&short_year), 2, "{}", text(&short_year.stderr));
-    let short_format = project.run(&["update", "MIT", "-f", "txt"]);
+    let short_format = project.run(&["licence", "add", "MIT", "-f", "txt"]);
     assert_eq!(code(&short_format), 2, "{}", text(&short_format.stderr));
 
     let help = project.run(&["--help"]);
@@ -150,16 +150,17 @@ fn year_and_format_are_long_only_and_help_has_examples() {
     let root = text(&help.stdout);
     assert!(root.contains("Examples:"), "{root}");
     assert!(root.contains("licencify init"), "{root}");
-    assert!(root.contains("licencify list --limit 20"), "{root}");
+    assert!(root.contains("licencify licence list --limit 20"), "{root}");
+    assert!(!root.contains("licencify add"), "{root}");
 
-    let add_help = text(&project.run(&["add", "--help"]).stdout);
+    let add_help = text(&project.run(&["licence", "add", "--help"]).stdout);
     assert!(add_help.contains("Examples:"), "{add_help}");
-    assert!(add_help.contains("licencify add MIT"), "{add_help}");
     assert!(add_help.contains("--year"), "{add_help}");
     assert!(!add_help.contains("-y, --year"), "{add_help}");
     assert!(!add_help.contains("-f, --format"), "{add_help}");
 
     let written = project.run(&[
+        "licence",
         "add",
         "MIT",
         "--author",
@@ -168,36 +169,27 @@ fn year_and_format_are_long_only_and_help_has_examples() {
         "2026",
         "--format",
         "txt",
-        "--yes",
     ]);
     assert_eq!(code(&written), 0, "{}", text(&written.stderr));
-    let licence = fs::read_to_string(project.root.join("LICENSE.txt")).unwrap();
-    assert!(
-        licence.contains("Copyright (c) 2026 Ada Lovelace"),
-        "{licence}"
-    );
+    let licence = fs::read_to_string(project.root.join("LICENSES/MIT.txt")).unwrap();
+    assert!(licence.contains("2026"), "{licence}");
+    assert!(licence.contains("Ada Lovelace"), "{licence}");
 }
 
 #[test]
 fn no_input_fails_fast_when_required_input_is_missing() {
     let project = Project::new();
-    let args = ["add", "--author", "Ada Lovelace", "--no-input"];
+    let args = ["cache", "clear", "--no-input"];
 
     let flagged = run_bounded(&project, &args);
     assert_eq!(code(&flagged), 2, "{}", text(&flagged.stderr));
     let stderr = text(&flagged.stderr);
-    assert!(
-        stderr.contains("No licence specified") && stderr.contains("licencify add MIT"),
-        "{stderr}"
-    );
+    assert!(stderr.contains("--yes"), "{stderr}");
 
-    let from_env = project.run_with(
-        &["add", "--author", "Ada Lovelace"],
-        &[("LICENCIFY_NO_INPUT", "1")],
-    );
+    let from_env = project.run_with(&["cache", "clear"], &[("LICENCIFY_NO_INPUT", "1")]);
     assert_eq!(code(&from_env), 2, "{}", text(&from_env.stderr));
     assert!(
-        text(&from_env.stderr).contains("No licence specified"),
+        text(&from_env.stderr).contains("--yes"),
         "{}",
         text(&from_env.stderr)
     );
@@ -239,10 +231,10 @@ fn run_bounded(project: &Project, args: &[&str]) -> Output {
 fn exit_codes_distinguish_success_failure_usage_and_upstream() {
     let project = Project::new();
 
-    let ok = project.run(&["list", "--limit", "1"]);
+    let ok = project.run(&["licence", "list", "--limit", "1"]);
     assert_eq!(code(&ok), 0, "{}", text(&ok.stderr));
 
-    let missing = project.run(&["detect"]);
+    let missing = project.run(&["licence", "detect"]);
     assert_eq!(code(&missing), 1, "{}", text(&missing.stderr));
     assert!(text(&missing.stderr).contains("No license file found"));
 
@@ -265,7 +257,7 @@ fn exit_codes_distinguish_success_failure_usage_and_upstream() {
 fn json_stdout_keeps_warnings_and_progress_on_stderr() {
     let project = Project::new();
 
-    let listed = project.run(&["--json", "list", "--limit", "1"]);
+    let listed = project.run(&["--json", "licence", "list", "--limit", "1"]);
     assert_eq!(code(&listed), 0, "{}", text(&listed.stderr));
     let stdout = text(&listed.stdout);
     let parsed: serde_json::Value = serde_json::from_str(stdout.trim()).expect(&stdout);
@@ -314,7 +306,7 @@ fn json_stdout_keeps_warnings_and_progress_on_stderr() {
 fn no_color_disables_ansi_on_tty_and_non_tty() {
     let project = Project::new();
 
-    let plain = project.run(&["detect"]);
+    let plain = project.run(&["licence", "detect"]);
     assert_eq!(code(&plain), 1);
     assert!(
         !text(&plain.stderr).contains('\u{1b}'),
@@ -322,7 +314,7 @@ fn no_color_disables_ansi_on_tty_and_non_tty() {
         text(&plain.stderr)
     );
 
-    let forced = project.run_with(&["detect"], &[("CLICOLOR_FORCE", "1")]);
+    let forced = project.run_with(&["licence", "detect"], &[("CLICOLOR_FORCE", "1")]);
     assert_eq!(code(&forced), 1);
     assert!(
         text(&forced.stderr).contains('\u{1b}'),
@@ -330,7 +322,10 @@ fn no_color_disables_ansi_on_tty_and_non_tty() {
         text(&forced.stderr)
     );
 
-    let suppressed = project.run_with(&["detect"], &[("CLICOLOR_FORCE", "1"), ("NO_COLOR", "1")]);
+    let suppressed = project.run_with(
+        &["licence", "detect"],
+        &[("CLICOLOR_FORCE", "1"), ("NO_COLOR", "1")],
+    );
     assert_eq!(code(&suppressed), 1);
     assert!(
         !text(&suppressed.stderr).contains('\u{1b}'),
@@ -415,7 +410,7 @@ if no_color == "1":
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(cwd)
-    os.execvpe(bin, [bin, "detect"], env)
+    os.execvpe(bin, [bin, "licence", "detect"], env)
 os.waitpid(pid, 0)
 data = b""
 while True:

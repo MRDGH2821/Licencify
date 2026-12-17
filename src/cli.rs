@@ -7,7 +7,7 @@ use std::path::PathBuf;
     name = "licencify",
     about = "Add open-source licenses to projects",
     version,
-    after_help = "Examples:\n  licencify init\n  licencify add MIT --author \"Ada Lovelace\" --year 2026\n  licencify list --limit 20\n  licencify config get licence"
+    after_help = "Examples:\n  licencify init\n  licencify licence add MIT --author \"Ada Lovelace\" --year 2026\n  licencify licence list --limit 20\n  licencify config get licence"
 )]
 pub struct Cli {
     /// Report each resolved setting's source without printing its value
@@ -26,21 +26,12 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub json: bool,
 
-    /// Where add and update record the selected licence, author, and format
-    #[arg(long, global = true, value_enum)]
-    pub config_target: Option<ConfigTargetChoice>,
+    /// Removed. Use `config set` with `--local`, `--global`, or `--annotation`.
+    #[arg(long, global = true, hide = true, value_name = "TARGET")]
+    pub config_target: Option<String>,
 
     #[command(subcommand)]
     pub command: Commands,
-}
-
-/// Root entry that should receive a saved licence selection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
-pub enum ConfigTargetChoice {
-    /// Shared project defaults
-    Shared,
-    /// Exact-path subdirectory entry
-    Subdir,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ValueEnum)]
@@ -88,52 +79,19 @@ pub enum Commands {
         action: LicenceAction,
     },
 
-    /// Add a license to the current project
     #[command(
-        after_help = "Examples:\n  licencify add MIT\n  licencify add Apache-2.0 --author \"Ada Lovelace\" --year 2026 --yes"
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
     )]
     Add {
-        /// SPDX license identifier. Omit to use the configured licence.
-        spdx: Option<String>,
-
-        /// Copyright holder name (default: git config user.name)
-        #[arg(short, long)]
-        author: Option<String>,
-
-        /// Company name (defaults to author)
-        #[arg(long)]
-        company: Option<String>,
-
-        /// Contact email address
-        #[arg(long)]
-        email: Option<String>,
-
-        /// Copyright year (default: current year)
-        #[arg(long)]
-        year: Option<String>,
-
-        /// Output format: txt (default), html, or md
-        #[arg(long, default_value = "txt")]
-        format: LicenseFormat,
-
-        /// Skip all prompts and use defaults
-        #[arg(short = 'y', short_alias = 'Y', long)]
-        yes: bool,
-
-        /// Promote one matching additional licence to primary
-        #[arg(long)]
-        permit_promotion: bool,
-
-        /// Add or refresh the README licence badge and section
-        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "no_update_readme")]
-        update_readme: bool,
-
-        /// Skip writing every licence file, including additional licences
-        #[arg(long)]
-        no_file: bool,
-        /// Leave the README unchanged, even when configuration enables updates
-        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "update_readme")]
-        no_update_readme: bool,
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
     },
 
     /// Check or update the Markdown README licence section
@@ -175,7 +133,7 @@ pub enum Commands {
         dry_run: bool,
 
         /// Apply the planned writes without prompting
-        #[arg(short = 'y', short_alias = 'Y', long)]
+        #[arg(short = 'y', long)]
         yes: bool,
     },
 
@@ -235,7 +193,7 @@ pub enum Commands {
         dry_run: bool,
 
         /// Apply the planned writes without prompting.
-        #[arg(short = 'y', short_alias = 'Y', long)]
+        #[arg(short = 'y', long)]
         yes: bool,
     },
 
@@ -249,7 +207,7 @@ pub enum Commands {
         dry_run: bool,
 
         /// Apply the planned writes without prompting.
-        #[arg(short = 'y', short_alias = 'Y', long)]
+        #[arg(short = 'y', long)]
         yes: bool,
     },
 
@@ -271,141 +229,109 @@ pub enum Commands {
         creator_organization: Option<String>,
     },
 
-    /// Apply selected licence ids and record them in project configuration
     #[command(
-        after_help = "Examples:\n  licencify apply --yes\n  licencify apply MIT Apache-2.0 --yes"
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
     )]
     Apply {
-        /// SPDX licence identifiers
-        #[arg(value_name = "ID")]
-        ids: Vec<String>,
-
-        /// Save the selection to shared project defaults
-        #[arg(long)]
-        root: bool,
-
-        /// Skip confirmation prompts
-        #[arg(short = 'y', short_alias = 'Y', long)]
-        yes: bool,
-
-        /// Promote one matching additional licence to primary
-        #[arg(long)]
-        permit_promotion: bool,
-
-        /// Skip writing every licence file, including additional licences
-        #[arg(long)]
-        no_file: bool,
-        /// Update package manifests
-        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "no_update_manifest")]
-        update_manifest: bool,
-        /// Leave package manifests unchanged, even when configuration enables updates
-        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "update_manifest")]
-        no_update_manifest: bool,
-        /// Add or refresh the README licence badge and section
-        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "no_update_readme")]
-        update_readme: bool,
-        /// Leave the README unchanged, even when configuration enables updates
-        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "update_readme")]
-        no_update_readme: bool,
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
     },
 
-    /// List available licenses
-    #[command(after_help = "Examples:\n  licencify list\n  licencify list --limit 20")]
-    List {
-        /// Show only OSI-approved licenses
-        #[arg(long)]
-        osi_only: bool,
-
-        /// Show only FSF Libre licenses
-        #[arg(long)]
-        fsf_only: bool,
-
-        /// Paginate results (max licenses to show)
-        #[arg(short, long)]
-        limit: Option<usize>,
-    },
-
-    /// Search available licenses by name or ID
-    #[command(after_help = "Examples:\n  licencify search MIT\n  licencify search bsd --osi-only")]
-    Search {
-        /// Search query (matches name or license ID)
-        query: String,
-
-        /// Show only OSI-approved licenses
-        #[arg(long)]
-        osi_only: bool,
-
-        /// Show only FSF Libre licenses
-        #[arg(long)]
-        fsf_only: bool,
-    },
-
-    /// Detect licence text in a file or conventional licence file
     #[command(
-        after_help = "Examples:\n  licencify detect\n  licencify licence detect LICENSE --exceptions"
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
+    )]
+    List {
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
+    },
+
+    #[command(
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
+    )]
+    Search {
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
+    },
+
+    #[command(
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
     )]
     Detect {
-        /// File to inspect
-        file: Option<PathBuf>,
-
-        /// Include SPDX exception matches
-        #[arg(long)]
-        exceptions: bool,
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
     },
 
-    /// Report licence files and README claims without changing files
-    #[command(after_help = "Examples:\n  licencify scan\n  licencify scan MIT")]
-    Scan {
-        /// Expected primary licence ID; does not replace additional licences
-        id: Option<String>,
-    },
-
-    /// Change the project's license
     #[command(
-        after_help = "Examples:\n  licencify update Apache-2.0 --yes\n  licencify update MIT --year 2026 --yes"
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
+    )]
+    Scan {
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
+    },
+
+    #[command(
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
+    )]
+    Schema {
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
+    },
+
+    #[command(
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
     )]
     Update {
-        /// SPDX license identifier to change to
-        spdx: String,
-
-        /// Copyright holder name
-        #[arg(short, long)]
-        author: Option<String>,
-
-        /// Company name (defaults to author)
-        #[arg(long)]
-        company: Option<String>,
-
-        /// Contact email address
-        #[arg(long)]
-        email: Option<String>,
-
-        /// Copyright year
-        #[arg(long)]
-        year: Option<String>,
-
-        /// Output format: txt (default), html, or md
-        #[arg(long, default_value = "txt")]
-        format: LicenseFormat,
-
-        /// Skip confirmation prompts
-        #[arg(short = 'y', short_alias = 'Y', long)]
-        yes: bool,
-
-        /// Promote one matching additional licence to primary
-        #[arg(long)]
-        permit_promotion: bool,
-
-        /// Add or refresh the README licence badge and section
-        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "no_update_readme")]
-        update_readme: bool,
-
-        /// Skip writing every licence file, including additional licences
-        #[arg(long)]
-        no_file: bool,
-        /// Leave the README unchanged, even when configuration enables updates
-        #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "update_readme")]
-        no_update_readme: bool,
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
     },
 
     /// Manage the global SPDX detail cache
@@ -443,7 +369,7 @@ pub enum ReadmeAction {
         dry_run: bool,
 
         /// Apply the change without prompting
-        #[arg(short = 'y', short_alias = 'Y', long)]
+        #[arg(short = 'y', long)]
         yes: bool,
     },
 }
@@ -460,11 +386,38 @@ pub enum CacheAction {
         dry_run: bool,
     },
 
-    /// Show cache directory location and size
-    Info,
+    /// Removed. Use `cache`.
+    #[command(
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
+    )]
+    Info {
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
+    },
 
-    /// Pre-fetch and cache all licence templates from SPDX
-    FetchAll,
+    /// Removed. Use `cache fetch`.
+    #[command(
+        name = "fetch-all",
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
+    )]
+    FetchAll {
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
+    },
 
     /// Refresh licenses.json only without downloading licence bodies
     Update,
@@ -508,6 +461,9 @@ pub enum LicenceAction {
         exceptions: bool,
     },
     /// Add licence text files under LICENSES/
+    #[command(
+        after_help = "Examples:\n  licencify licence add MIT --year 2026\n  licencify licence add Apache-2.0 --author \"Ada Lovelace\" --format txt"
+    )]
     Add {
         #[arg(value_name = "ID")]
         ids: Vec<String>,
@@ -532,8 +488,21 @@ pub enum LicenceAction {
 
 #[derive(Subcommand)]
 pub enum ConfigAction {
-    /// Create default config file
-    Init,
+    /// Removed. Use `init`.
+    #[command(
+        hide = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        disable_help_flag = true
+    )]
+    Init {
+        #[arg(
+            value_name = "ARGS",
+            allow_hyphen_values = true,
+            trailing_var_arg = true
+        )]
+        _args: Vec<String>,
+    },
 
     /// Print one effective configuration value
     Get {
@@ -586,32 +555,31 @@ mod tests {
     use clap::Parser;
 
     #[test]
-    fn readme_flags_enable_disable_and_conflict() {
-        let enabled = Cli::try_parse_from(["licencify", "add", "MIT", "--update-readme"]).unwrap();
+    fn init_readme_flags_enable_disable_and_conflict() {
+        let enabled = Cli::try_parse_from(["licencify", "init", "--update-readme"]).unwrap();
         assert!(matches!(
             enabled.command,
-            Commands::Add {
+            Commands::Init {
                 update_readme: true,
                 no_update_readme: false,
                 ..
             }
         ));
 
-        let disabled =
-            Cli::try_parse_from(["licencify", "update", "MIT", "--no-update-readme"]).unwrap();
+        let disabled = Cli::try_parse_from(["licencify", "init", "--no-update-readme"]).unwrap();
         assert!(matches!(
             disabled.command,
-            Commands::Update {
+            Commands::Init {
                 update_readme: false,
                 no_update_readme: true,
                 ..
             }
         ));
 
-        let unset = Cli::try_parse_from(["licencify", "add", "MIT"]).unwrap();
+        let unset = Cli::try_parse_from(["licencify", "init"]).unwrap();
         assert!(matches!(
             unset.command,
-            Commands::Add {
+            Commands::Init {
                 update_readme: false,
                 no_update_readme: false,
                 ..
@@ -619,15 +587,20 @@ mod tests {
         ));
 
         assert!(
-            Cli::try_parse_from([
-                "licencify",
-                "add",
-                "MIT",
-                "--update-readme",
-                "--no-update-readme",
-            ])
-            .is_err()
+            Cli::try_parse_from(["licencify", "init", "--update-readme", "--no-update-readme",])
+                .is_err()
         );
+    }
+
+    #[test]
+    fn removed_commands_keep_their_arguments() {
+        let add = Cli::try_parse_from(["licencify", "add", "MIT", "--yes"]).unwrap();
+        assert!(
+            matches!(add.command, Commands::Add { _args: ref args } if args.as_slice() == ["MIT", "--yes"])
+        );
+        let target =
+            Cli::try_parse_from(["licencify", "--config-target", "shared", "check"]).unwrap();
+        assert_eq!(target.config_target.as_deref(), Some("shared"));
     }
 
     #[test]

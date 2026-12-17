@@ -20,11 +20,16 @@ fn cache_size(fs: &dyn Fs, dir: &Path) -> u64 {
 
 pub fn cmd_cache(action: Option<CacheAction>) -> anyhow::Result<()> {
     match action {
-        None | Some(CacheAction::Info) => cmd_cache_info(),
+        None => cmd_cache_info(),
         Some(CacheAction::Clear { yes, dry_run }) => cmd_cache_clear(yes, dry_run),
         Some(CacheAction::Update) => cmd_cache_update(),
         Some(CacheAction::Fetch { id }) => cmd_cache_fetch(id.as_deref()),
-        Some(CacheAction::FetchAll) => cmd_cache_fetch(None),
+        Some(CacheAction::Info { .. }) => Err(crate::runtime::usage(
+            "`cache info` was removed. Use `cache` to print the cache directory, file count, and size.",
+        )),
+        Some(CacheAction::FetchAll { .. }) => Err(crate::runtime::usage(
+            "`cache fetch-all` was removed. Use `cache fetch`.",
+        )),
     }
 }
 
@@ -287,8 +292,8 @@ mod tests {
         let _guard = FsGuard::new();
         let fs = Arc::new(MemFs::new()) as Arc<dyn crate::fs::Fs>;
         crate::fs::set_global_fs(fs.clone());
-        let result = cmd_cache(Some(CacheAction::Info));
-        assert!(result.is_ok());
+        let removed = cmd_cache(Some(CacheAction::Info { _args: Vec::new() })).unwrap_err();
+        assert_eq!(crate::runtime::exit_code(&removed), 2);
 
         let bare = cmd_cache(None);
         assert!(bare.is_ok());
