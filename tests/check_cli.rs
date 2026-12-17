@@ -478,6 +478,43 @@ fn mercurial_ignore_rules_apply_to_check_and_report() {
 }
 
 #[test]
+fn malformed_vcs_ignore_rules_stop_check_and_report() {
+    let mercurial = Project::plain();
+    fs::create_dir_all(mercurial.root.join(".hg")).unwrap();
+    write(&mercurial.root, ".hgignore", "syntax: unsupported\n");
+    write(&mercurial.root, "src/ok.rs", mit_header());
+    write(&mercurial.root, "LICENSES/MIT.txt", "MIT\n");
+
+    let output = mercurial.run(&["check"]);
+    let stdout = assert_findings(&output);
+    assert!(
+        stdout.contains(".hgignore: malformed Mercurial ignore syntax"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("not compliant"), "{stdout}");
+
+    let report = mercurial.run(&["report"]);
+    let report_stdout = assert_findings(&report);
+    assert!(
+        report_stdout.contains(".hgignore: malformed Mercurial ignore syntax"),
+        "{report_stdout}"
+    );
+
+    let pijul = Project::plain();
+    fs::create_dir_all(pijul.root.join(".pijul")).unwrap();
+    fs::write(pijul.root.join(".ignore"), [0, 1, 2]).unwrap();
+    write(&pijul.root, "src/ok.rs", mit_header());
+    write(&pijul.root, "LICENSES/MIT.txt", "MIT\n");
+
+    let output = pijul.run(&["check"]);
+    let stdout = assert_findings(&output);
+    assert!(
+        stdout.contains(".ignore: malformed ignore rules: NUL byte"),
+        "{stdout}"
+    );
+}
+
+#[test]
 fn unreadable_git_ignore_fails_and_a_project_without_vcs_does_not() {
     let git = Project::git();
     write(&git.root, "src/foo.rs", mit_header());
