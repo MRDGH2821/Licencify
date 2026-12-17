@@ -1,0 +1,2 @@
+[build.env]
+passthrough = ["LICENCIFY_RELEASE_BUILD", "LICENCIFY_RELEASE_TAG"]
