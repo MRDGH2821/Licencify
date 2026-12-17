@@ -16,6 +16,7 @@ pub(crate) struct Request {
     pub copyright: Option<String>,
     pub style: AnnotateStyle,
     pub override_reuse: bool,
+    pub dry_run: bool,
     pub yes: bool,
 }
 
@@ -39,21 +40,37 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
         .map(str::trim)
         .filter(|copyright| !copyright.is_empty())
         .map(str::to_string);
-    let author = request
+    let supplied_author = request
         .author
         .as_deref()
         .map(str::trim)
         .filter(|author| !author.is_empty())
-        .map(str::to_string)
-        .or_else(|| explicit_copyright.clone())
-        .ok_or_else(|| usage("Pass --author or --copyright."))?;
+        .map(str::to_string);
+    let (author, email, from_git) = if let Some(author) = supplied_author {
+        (author, None, false)
+    } else if let Some(copyright) = explicit_copyright.clone() {
+        (copyright, None, false)
+    } else if let Some((name, email)) = git_identity() {
+        (name, email, true)
+    } else {
+        return Err(usage("Pass --author or --copyright."));
+    };
+    if from_git && !request.yes {
+        return Err(usage(format!(
+            "Git author {author} is not applied without acceptance. Re-run with --yes or pass --author."
+        )));
+    }
     let year = request
         .year
         .filter(|year| !year.trim().is_empty())
         .unwrap_or_else(template::default_year);
-    let copyright = explicit_copyright
-        .clone()
-        .unwrap_or_else(|| format!("{year} {author}"));
+    let copyright = if let Some(copyright) = explicit_copyright.clone() {
+        copyright
+    } else if let Some(email) = email.as_deref() {
+        format!("{year} {author} <{email}>")
+    } else {
+        format!("{year} {author}")
+    };
     let explicit_copyright = explicit_copyright.is_some();
     let root = crate::config::Config::project_root()?.canonicalize()?;
     let cwd = std::env::current_dir()
@@ -121,13 +138,17 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
         for error in &errors {
             eprintln!("{error}");
         }
+        emit_report(&changes, &errors, request.dry_run);
         anyhow::bail!("annotate could not plan every selected file");
     }
     if changes.is_empty() {
-        println!("No changes.");
+        emit_report(&changes, &errors, request.dry_run);
         return Ok(());
     }
-    print_plan(&changes);
+    emit_report(&changes, &errors, request.dry_run);
+    if request.dry_run {
+        return Ok(());
+    }
     let proceed = confirm_proceed(request.yes, "Apply these annotations? [y/N] ", false)?;
     if !proceed {
         println!("Aborted.");
@@ -691,6 +712,56 @@ fn item_strings(item: &toml_edit::Item) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn git_identity() -> Option<(String, Option<String>)> {
+    let name = git_value("user.name")?;
+    Some((name, git_value("user.email")))
+}
+
+fn git_value(key: &str) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .args(["config", "--get", key])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let value = String::from_utf8(output.stdout).ok()?;
+    let value = value.trim();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_string())
+    }
+}
+
+fn emit_report(changes: &[Change], errors: &[String], dry_run: bool) {
+    if crate::config::invocation().json {
+        let changes: Vec<_> = changes
+            .iter()
+            .map(|change| {
+                serde_json::json!({
+                    "path": change.rel,
+                    "summary": change.summary,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "dry_run": dry_run,
+                "changes": changes,
+                "errors": errors,
+            })
+        );
+        return;
+    }
+    if changes.is_empty() && errors.is_empty() {
+        println!("No changes.");
+        return;
+    }
+    print_plan(changes);
 }
 
 fn print_plan(changes: &[Change]) {

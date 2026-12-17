@@ -158,6 +158,7 @@ pub fn main() -> anyhow::Result<()> {
             copyright,
             style,
             override_reuse,
+            dry_run,
             yes,
         } => commands::cmd_annotate(
             paths,
@@ -167,6 +168,7 @@ pub fn main() -> anyhow::Result<()> {
             copyright,
             style,
             override_reuse,
+            dry_run,
             yes,
         ),
         Commands::Report {

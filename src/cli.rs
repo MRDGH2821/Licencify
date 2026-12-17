@@ -183,6 +183,10 @@ pub enum Commands {
         #[arg(long)]
         override_reuse: bool,
 
+        /// Show the planned writes and do not change files.
+        #[arg(short = 'n', long)]
+        dry_run: bool,
+
         /// Apply the planned writes without prompting.
         #[arg(short = 'y', short_alias = 'Y', long)]
         yes: bool,
