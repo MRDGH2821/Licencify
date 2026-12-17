@@ -6,6 +6,14 @@ nav = [
     { "Install" = "tutorial/install.md" },
     { "Quick start" = "tutorial/quickstart.md" },
     { "Confirm a release" = "tutorial/verify-release.md" }
+  ] },
+  { "How-to guides" = [
+    { "Overview" = "how-to/index.md" },
+    { "Start a project" = "how-to/init.md" },
+    { "Annotate files" = "how-to/annotate.md" },
+    { "Check compliance" = "how-to/check.md" },
+    { "Write an SPDX report" = "how-to/report.md" },
+    { "Synchronise REUSE.toml" = "how-to/sync.md" }
   ] }
 ]
 site_name = "Licencify"

@@ -1,0 +1,9 @@
+# How-to guides
+
+Each page on this path solves one task with the REUSE 3.3 commands. Read the page that matches the task, and run the commands in the order they appear. These guides assume that `licencify` is already on your `PATH`.
+
+- [Start a project](init.md) creates the shared configuration and the licence texts.
+- [Annotate files](annotate.md) adds copyright and licence metadata to covered files.
+- [Check compliance](check.md) reads the project and reports REUSE findings.
+- [Write an SPDX report](report.md) prints an SPDX 2.3 tag-value document.
+- [Synchronise REUSE.toml](sync.md) copies declarations out of `licencify.toml`.

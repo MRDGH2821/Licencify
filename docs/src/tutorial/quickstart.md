@@ -39,4 +39,4 @@ licencify annotate --licence MIT --author "Jane Doe" --year 2025 --yes
 licencify check
 ```
 
-When the result says that REUSE information still lives only in `licencify.toml`, run `licencify sync --yes` and then run `licencify check` again. `sync` copies those declarations into `REUSE.toml`. The later how-to guides on this site describe `annotate`, `sync`, and the other commands one task at a time.
+When the result says that REUSE information still lives only in `licencify.toml`, run `licencify sync --yes` and then run `licencify check` again. `sync` copies those declarations into `REUSE.toml`. The [annotate guide](../how-to/annotate.md) and the [synchronise guide](../how-to/sync.md) describe those commands in more detail.
