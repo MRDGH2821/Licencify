@@ -1,3 +1,4 @@
+mod annotate;
 mod author;
 pub mod cli;
 mod commands;
@@ -47,9 +48,10 @@ fn manifest_override(enable: bool, disable: bool) -> Option<bool> {
 pub fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let yes = match &cli.command {
-        Commands::Add { yes, .. } | Commands::Update { yes, .. } | Commands::Apply { yes, .. } => {
-            *yes
-        }
+        Commands::Add { yes, .. }
+        | Commands::Update { yes, .. }
+        | Commands::Apply { yes, .. }
+        | Commands::Annotate { yes, .. } => *yes,
         _ => false,
     };
     config::set_cli_context(config::CliContext {
@@ -148,6 +150,14 @@ pub fn main() -> anyhow::Result<()> {
         ),
         Commands::Cache { action } => commands::cmd_cache(action),
         Commands::Check { paths } => commands::cmd_check(paths),
+        Commands::Annotate {
+            paths,
+            licence,
+            author,
+            year,
+            style,
+            yes,
+        } => commands::cmd_annotate(paths, licence, author, year, style, yes),
         Commands::Report {
             output,
             creator_person,

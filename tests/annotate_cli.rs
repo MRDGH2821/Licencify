@@ -1,0 +1,169 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+struct Project {
+    parent: PathBuf,
+    root: PathBuf,
+    xdg_config: PathBuf,
+    xdg_cache: PathBuf,
+}
+
+impl Project {
+    fn git() -> Self {
+        let project = Self::plain();
+        let status = Command::new("git")
+            .args(["init"])
+            .current_dir(&project.root)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git init");
+        project
+    }
+
+    fn plain() -> Self {
+        let parent = std::env::temp_dir().join(format!(
+            "licencify-annotate-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let root = parent.join("project");
+        let xdg_config = parent.join("xdg-config");
+        let xdg_cache = parent.join("xdg-cache");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&xdg_config).unwrap();
+        fs::create_dir_all(&xdg_cache).unwrap();
+        Self {
+            parent,
+            root,
+            xdg_config,
+            xdg_cache,
+        }
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_licencify"));
+        cmd.args(args)
+            .current_dir(&self.root)
+            .env("XDG_CONFIG_HOME", &self.xdg_config)
+            .env("XDG_CACHE_HOME", &self.xdg_cache)
+            .env("GIT_CONFIG_GLOBAL", self.parent.join("gitconfig"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("LC_ALL", "en_US.UTF-8")
+            .env_remove("LANG")
+            .env_remove("LC_MESSAGES")
+            .env_remove("LANGUAGE")
+            .env_remove("PRJ_ROOT")
+            .env_remove("PRJ_CONFIG_HOME")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("LICENCIFY_NO_INPUT")
+            .env_remove("LICENCIFY_SPDX_URL")
+            .env_remove("NO_COLOR")
+            .env_remove("CLICOLOR_FORCE")
+            .env_remove("FORCE_COLOR");
+        cmd.output().expect("run licencify")
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.parent);
+    }
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn code(output: &Output) -> i32 {
+    output.status.code().unwrap_or(127)
+}
+
+fn write(root: &Path, rel: &str, body: &str) {
+    let path = root.join(rel);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(path, body).unwrap();
+}
+
+#[test]
+fn annotate_header_makes_the_project_compliant_and_is_idempotent() {
+    let project = Project::git();
+    write(&project.root, "src/foo.rs", "fn foo() {}\n");
+
+    let output = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--style",
+        "header",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+
+    assert_eq!(code(&output), 0, "{}", text(&output.stderr));
+    assert!(
+        !text(&output.stderr).contains("Error:"),
+        "{}",
+        text(&output.stderr)
+    );
+    let body = fs::read_to_string(project.root.join("src/foo.rs")).unwrap();
+    assert!(
+        body.contains("// SPDX-FileCopyrightText: 2026 Ada Lovelace\n"),
+        "{body}"
+    );
+    assert!(body.contains("// SPDX-License-Identifier: MIT\n"), "{body}");
+    assert!(body.contains("fn foo() {}\n"), "{body}");
+    assert_eq!(body.matches("SPDX-License-Identifier").count(), 1, "{body}");
+    let licence = fs::read_to_string(project.root.join("LICENSES/MIT.txt")).unwrap();
+    assert!(licence.contains("MIT License"), "{licence}");
+    assert!(licence.contains("Ada Lovelace"), "{licence}");
+
+    let check = project.run(&["check"]);
+    assert_eq!(
+        code(&check),
+        0,
+        "stdout:\n{}\nstderr:\n{}",
+        text(&check.stdout),
+        text(&check.stderr)
+    );
+
+    let again = project.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--style",
+        "header",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&again), 0, "{}", text(&again.stderr));
+    assert!(
+        text(&again.stdout).contains("No changes."),
+        "{}",
+        text(&again.stdout)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/foo.rs")).unwrap(),
+        body
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("LICENSES/MIT.txt")).unwrap(),
+        licence
+    );
+}
