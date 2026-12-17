@@ -66,10 +66,12 @@ impl fmt::Display for LicenseFormat {
 /// Where `annotate` records copyright and licence metadata.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum AnnotateStyle {
-    /// Comment header when the file format supports one.
+    /// Comment header when the file format supports one, otherwise a `.license` file.
     Auto,
     /// SPDX comment header.
     Header,
+    /// Adjacent `.license` file.
+    LicenseFile,
 }
 
 #[derive(Subcommand)]

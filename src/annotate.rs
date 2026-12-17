@@ -22,9 +22,10 @@ enum Comment {
     Wrap(&'static str, &'static str),
 }
 
-enum Change {
-    Rewrite { rel: String, contents: String },
-    Create { rel: String, contents: String },
+struct Change {
+    rel: String,
+    contents: String,
+    summary: String,
 }
 
 pub(crate) fn annotate(request: Request) -> Result<()> {
@@ -60,7 +61,7 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
         if ignored(&matcher, path) {
             continue;
         }
-        match plan_header(rel, path, request.style, &copyright, &expression) {
+        match plan_file(rel, path, request.style, &copyright, &expression) {
             Ok(Some(change)) => changes.push(change),
             Ok(None) => {}
             Err(message) => errors.push(format!("{rel}: {message}")),
@@ -73,7 +74,11 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
             continue;
         }
         match licence_text(&id, &year, &author) {
-            Ok(contents) => changes.push(Change::Create { rel, contents }),
+            Ok(contents) => changes.push(Change {
+                rel,
+                contents,
+                summary: "create licence text".to_string(),
+            }),
             Err(message) => errors.push(format!("LICENSES/{id}.txt: {message}")),
         }
     }
@@ -94,13 +99,7 @@ pub(crate) fn annotate(request: Request) -> Result<()> {
         return Ok(());
     }
     for change in &changes {
-        let rel = match change {
-            Change::Rewrite { rel, .. } | Change::Create { rel, .. } => rel,
-        };
-        let contents = match change {
-            Change::Rewrite { contents, .. } | Change::Create { contents, .. } => contents,
-        };
-        write_project_file(&root, rel, contents)?;
+        write_project_file(&root, &change.rel, &change.contents)?;
     }
     Ok(())
 }
@@ -227,9 +226,10 @@ fn ignore_matcher(
     let mut builder = GitignoreBuilder::new(root);
     for (rel, path) in files {
         if (rel == ".gitignore" || rel.ends_with("/.gitignore"))
-            && let Some(err) = builder.add(path) {
-                anyhow::bail!("could not read {rel}: {err}");
-            }
+            && let Some(err) = builder.add(path)
+        {
+            anyhow::bail!("could not read {rel}: {err}");
+        }
     }
     builder.build().context("could not read Git ignore rules")
 }
@@ -241,36 +241,95 @@ fn ignored(matcher: &ignore::gitignore::Gitignore, path: &Path) -> bool {
     )
 }
 
-fn plan_header(
+fn plan_file(
     rel: &str,
     path: &Path,
     style: AnnotateStyle,
     copyright: &str,
     licence: &str,
 ) -> std::result::Result<Option<Change>, String> {
-    match style {
-        AnnotateStyle::Auto | AnnotateStyle::Header => {}
-    }
-    let comment = comment_style(rel).ok_or_else(|| {
-        format!("no comment header for `{rel}`; choose a style that does not use a header")
-    })?;
     let bytes = std::fs::read(path).map_err(|_| "unreadable file".to_string())?;
-    if bytes.contains(&0) {
-        return Err("binary file has no comment header".to_string());
+    let binary = bytes.contains(&0);
+    let text = if binary {
+        String::new()
+    } else {
+        String::from_utf8(bytes).map_err(|_| "file is not UTF-8".to_string())?
+    };
+    let use_header = match style {
+        AnnotateStyle::Header => true,
+        AnnotateStyle::LicenseFile => false,
+        AnnotateStyle::Auto => !binary && comment_style(rel).is_some(),
+    };
+    if use_header {
+        let comment = comment_style(rel)
+            .ok_or_else(|| format!("no comment header for `{rel}`; use --style license-file"))?;
+        if binary {
+            return Err("binary file has no comment header".to_string());
+        }
+        return plan_header_text(rel, &text, comment, copyright, licence);
     }
-    let text = String::from_utf8(bytes).map_err(|_| "file is not UTF-8".to_string())?;
-    let (copyrights, licences) = notices(&text);
+    plan_sidecar(rel, path, copyright, licence)
+}
+
+fn plan_header_text(
+    rel: &str,
+    text: &str,
+    comment: Comment,
+    copyright: &str,
+    licence: &str,
+) -> std::result::Result<Option<Change>, String> {
+    let (copyrights, licences) = notices(text);
     if copyrights.is_empty() && licences.is_empty() {
         let header = render_header(comment, copyright, licence);
-        return Ok(Some(Change::Rewrite {
+        return Ok(Some(Change {
             rel: rel.to_string(),
-            contents: prepend_header(&text, &header),
+            contents: prepend_header(text, &header),
+            summary: "add header".to_string(),
         }));
     }
     if copyrights == [copyright.to_string()] && licences == [licence.to_string()] {
         return Ok(None);
     }
     Err("existing SPDX metadata conflicts; use --augment or --replace".to_string())
+}
+
+fn plan_sidecar(
+    rel: &str,
+    path: &Path,
+    copyright: &str,
+    licence: &str,
+) -> std::result::Result<Option<Change>, String> {
+    let sidecar_rel = format!("{rel}.license");
+    let sidecar = sidecar_path(path);
+    let text = if sidecar.is_file() {
+        std::fs::read_to_string(&sidecar).map_err(|_| format!("unreadable file {sidecar_rel}"))?
+    } else {
+        String::new()
+    };
+    let (copyrights, licences) = notices(&text);
+    if copyrights.is_empty() && licences.is_empty() {
+        return Ok(Some(Change {
+            rel: sidecar_rel,
+            contents: format!(
+                "SPDX-FileCopyrightText: {copyright}\nSPDX-License-Identifier: {licence}\n"
+            ),
+            summary: "add .license file".to_string(),
+        }));
+    }
+    if copyrights == [copyright.to_string()] && licences == [licence.to_string()] {
+        return Ok(None);
+    }
+    Err(format!(
+        "existing SPDX metadata in {sidecar_rel} conflicts; use --augment or --replace"
+    ))
+}
+
+fn sidecar_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    path.with_file_name(format!("{name}.license"))
 }
 
 fn comment_style(rel: &str) -> Option<Comment> {
@@ -387,10 +446,7 @@ fn licence_text(id: &str, year: &str, author: &str) -> std::result::Result<Strin
 
 fn print_plan(changes: &[Change]) {
     for change in changes {
-        match change {
-            Change::Rewrite { rel, .. } => println!("{rel}: add header"),
-            Change::Create { rel, .. } => println!("{rel}: create"),
-        }
+        println!("{}: {}", change.rel, change.summary);
     }
 }
 
