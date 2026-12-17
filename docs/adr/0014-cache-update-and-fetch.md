@@ -2,9 +2,9 @@
 
 _Amended by [ADR 0022](0022-reuse-cli-and-config-redesign.md): `cache update` refreshes both `licenses.json` and `exceptions.json`, `cache fetch` covers both licence and exception details, `cache clear` requires confirmation (or `-y`/`--yes`), and `licencify apply` is superseded by `init`, `annotate`, and `sync`._
 
-`cache update` refreshes `licenses.json` only. `cache fetch` with no id downloads every uncached detail JSON. `cache fetch <id>` downloads that one id and does not refetch a copy already in the cache. Neither form refreshes `licenses.json`.
+`cache update` refreshes both `licenses.json` and `exceptions.json`. `cache fetch` with no id downloads every uncached detail JSON. `cache fetch <id>` downloads that one id and does not refetch a copy already in the cache. Neither form refreshes `licenses.json` or `exceptions.json`.
 
-`licencify cache` with no subcommand prints the cache directory, the file count, and the size. Changing the project's licence is `licencify apply` ([ADR 0016](0016-project-licences-are-applied.md)).
+`licencify cache` with no subcommand prints the cache directory, the file count, and the size.
 
 ## Considered options
 
