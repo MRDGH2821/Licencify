@@ -14,6 +14,7 @@ This ADR records the complete redesigned CLI contract for Licencify (target beha
 ## Subcommands
 
 - **`init [PATHS...]`:** Guide project setup (defaulting to all REUSE-covered files) and create the root shared config when absent without overwriting existing configuration unless explicitly changed.
+  Preserves existing declarations and skips files with conflicting headers or entries (warning the user to run `licencify annotate --augment` / `--replace`), and writes `REUSE.toml` in the covered directory `<dir>` (not `.config/`) when `--style reuse-toml` or sync applies.
   Accepts `--licence` (aliased `--license`), `-a`/`--author`, `--company`, `--email`, `--year`, `--style <auto|header|license-file|reuse-toml>`, `--format <txt|html|md>`, `--basename <licence|license|copying>`, `--update-manifest`/`--no-update-manifest`, `--update-readme`/`--no-update-readme`, `-n`/`--dry-run`, `-y`/`--yes`, and `--json`.
 - **`annotate [PATHS...]`:** Add, `--augment`, or `--replace` copyright and licence metadata on selected files (defaulting to all REUSE-covered files).
   Accepts `--licence`/`--license`, `-a`/`--author`, `--year`, `--copyright <TEXT>`, `--style <auto|header|license-file|reuse-toml>`, `--override-reuse`, `-n`/`--dry-run`, `-y`/`--yes`, and `--json`. Manifest and README updates remain out of `annotate`.
@@ -32,7 +33,7 @@ This ADR records the complete redesigned CLI contract for Licencify (target beha
 - **`config`:**
   - `get <KEY>`: `--path <PATH>`, `--json`.
   - `list`: `--path <PATH>`, `--json`.
-  - `set <ASSIGNMENT>`: typed TOML assignment targeting `[default]` for bare keys, top-level for `ignore-patterns`, or `[annotations.licencify]` via `--annotation <PATH-PATTERN>`, with `--local`/`--global` and `--json`.
+  - `set <ASSIGNMENT>`: typed TOML assignment targeting `[default]` for bare keys, top-level for `ignore-patterns`, `template.paths=<ARRAY>` for `[template].paths`, or `[annotations.licencify]` via `--annotation <PATH-PATTERN>` (creating a `[[annotations]]` entry with `path = "<PATH-PATTERN>"` if absent), with `--local`/`--global` and `--json`.
   - `migrate [PATH]`: preview and apply configuration migration (`-n`/`--dry-run`, `-y`/`--yes`, `--json`).
 - **`cache`:**
   - Bare `cache`: report cache directory, file count, and size in bytes (`--json`).
