@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -665,5 +666,85 @@ fn foo() {}
     assert_eq!(
         fs::read_to_string(project.root.join("src/foo.rs")).unwrap(),
         body
+    );
+}
+
+struct DirMode {
+    path: PathBuf,
+}
+
+impl Drop for DirMode {
+    fn drop(&mut self) {
+        if let Ok(meta) = fs::metadata(&self.path) {
+            let mut perms = meta.permissions();
+            perms.set_mode(0o755);
+            let _ = fs::set_permissions(&self.path, perms);
+        }
+    }
+}
+
+#[test]
+fn annotate_continues_after_one_file_fails() {
+    let project = Project::git();
+    write(&project.root, "src/ok.rs", "fn ok() {}\n");
+    let bad = "\
+// SPDX-FileCopyrightText: 2020 Old Holder
+// SPDX-License-Identifier: Apache-2.0
+
+fn bad() {}
+";
+    write(&project.root, "src/bad.rs", bad);
+    let output = project.run(&[
+        "annotate",
+        "src/ok.rs",
+        "src/bad.rs",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&output), 1, "{}", text(&output.stdout));
+    assert!(
+        text(&output.stderr).contains("src/bad.rs"),
+        "{}",
+        text(&output.stderr)
+    );
+    let ok = fs::read_to_string(project.root.join("src/ok.rs")).unwrap();
+    assert!(ok.contains("SPDX-License-Identifier: MIT"), "{ok}");
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/bad.rs")).unwrap(),
+        bad
+    );
+
+    let keep = "fn keep() {}\n";
+    write(&project.root, "src/locked/keep.rs", keep);
+    let locked = project.root.join("src/locked");
+    let mut perms = fs::metadata(&locked).unwrap().permissions();
+    perms.set_mode(0o555);
+    fs::set_permissions(&locked, perms).unwrap();
+    let _restore = DirMode { path: locked };
+    let failed = project.run(&[
+        "annotate",
+        "src/locked/keep.rs",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&failed), 1, "{}", text(&failed.stdout));
+    assert!(
+        text(&failed.stderr).contains("could not write"),
+        "{}",
+        text(&failed.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("src/locked/keep.rs")).unwrap(),
+        keep
     );
 }
