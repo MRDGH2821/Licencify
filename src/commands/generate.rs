@@ -159,7 +159,14 @@ pub fn selected_licence_id(
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map(str::to_string)
-        .context("No licence specified. Pass an SPDX ID or set `licence` in configuration.")
+        .ok_or_else(|| {
+            let message = "No licence specified. Pass an SPDX ID, for example `licencify add MIT`, or set `licence` in configuration.";
+            if crate::config::invocation().no_input {
+                crate::runtime::usage(message)
+            } else {
+                anyhow::anyhow!(message)
+            }
+        })
 }
 
 /// Locate existing primary licence files. Fails if multiple candidate files exist.
@@ -258,11 +265,22 @@ pub fn plan_primary(
 /// Ask before mutating. `--yes` and a non-interactive stdin skip the prompt.
 /// An empty answer accepts when `default_yes` is set, and declines otherwise.
 pub fn confirm_proceed(yes: bool, prompt: &str, default_yes: bool) -> anyhow::Result<bool> {
-    if yes || !std::io::stdin().is_terminal() {
+    if yes {
         return Ok(true);
     }
-    print!("{prompt}");
-    std::io::stdout().flush()?;
+    if crate::config::invocation().no_input {
+        if default_yes {
+            return Ok(true);
+        }
+        return Err(crate::runtime::usage(format!(
+            "Refusing to prompt. Re-run with --yes to confirm: {prompt}"
+        )));
+    }
+    if !std::io::stdin().is_terminal() {
+        return Ok(true);
+    }
+    eprint!("{prompt}");
+    std::io::stderr().flush()?;
     let mut input = String::new();
     std::io::stdin().read_line(&mut input)?;
     let answer = input.trim();

@@ -11,6 +11,7 @@ mod project;
 mod provider;
 mod readme;
 mod resolution;
+mod runtime;
 mod spdx;
 mod template;
 
@@ -51,7 +52,10 @@ pub fn main() -> anyhow::Result<()> {
     };
     config::set_cli_context(config::CliContext {
         verbose: cli.verbose,
+        quiet: cli.quiet,
         yes,
+        no_input: cli.no_input || runtime::no_input_from_env(),
+        json: cli.json,
         config_target: cli.config_target.map(|target| match target {
             cli::ConfigTargetChoice::Shared => config::ConfigWriteTarget::SharedDefaults,
             cli::ConfigTargetChoice::Subdir => config::ConfigWriteTarget::ExactSubdir,
@@ -142,4 +146,10 @@ pub fn main() -> anyhow::Result<()> {
         Commands::Cache { action } => commands::cmd_cache(action),
         Commands::Config { action } => commands::cmd_config(action),
     }
+}
+
+pub fn report_error(err: &anyhow::Error) -> i32 {
+    let code = runtime::exit_code(err);
+    eprintln!("{}", runtime::paint_error(&format!("Error: {err:?}")));
+    code
 }

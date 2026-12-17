@@ -235,7 +235,10 @@ pub enum ConfigWriteTarget {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CliContext {
     pub verbose: bool,
+    pub quiet: bool,
     pub yes: bool,
+    pub no_input: bool,
+    pub json: bool,
     pub config_target: Option<ConfigWriteTarget>,
 }
 
@@ -249,7 +252,10 @@ pub struct FieldSource {
 thread_local! {
     static CLI_CONTEXT: RefCell<CliContext> = const { RefCell::new(CliContext {
         verbose: false,
+        quiet: false,
         yes: false,
+        no_input: false,
+        json: false,
         config_target: None,
     }) };
 }
@@ -260,6 +266,25 @@ pub fn set_cli_context(context: CliContext) {
 
 fn cli_context() -> CliContext {
     CLI_CONTEXT.with(|slot| *slot.borrow())
+}
+
+pub(crate) fn invocation() -> CliContext {
+    cli_context()
+}
+
+pub(crate) fn warn(message: impl std::fmt::Display) {
+    if cli_context().quiet {
+        return;
+    }
+    eprintln!("Warning: {message}");
+}
+
+fn emit_diagnostic(line: &str) {
+    if let Some(message) = line.strip_prefix("Warning: ") {
+        warn(message);
+    } else if !cli_context().quiet {
+        eprintln!("{line}");
+    }
 }
 
 pub fn format_setting_sources(sources: &[FieldSource]) -> Vec<String> {
@@ -592,11 +617,11 @@ fn choose_write_target(
 }
 
 fn prompt_config_target(relative: &str) -> Result<ConfigWriteTarget> {
-    println!("Save licence settings for `{relative}`:");
-    println!("  [1] shared project defaults");
-    println!("  [2] exact subdir entry");
-    print!("Choice [2]: ");
-    std::io::stdout().flush()?;
+    eprintln!("Save licence settings for `{relative}`:");
+    eprintln!("  [1] shared project defaults");
+    eprintln!("  [2] exact subdir entry");
+    eprint!("Choice [2]: ");
+    std::io::stderr().flush()?;
     let mut input = String::new();
     std::io::stdin().read_line(&mut input)?;
     match input.trim() {
@@ -826,10 +851,10 @@ fn write_saved_selection(
         (shared_path, target, subdir_path, false)
     };
     if masked {
-        eprintln!(
-            "Warning: local override masks saved settings; updating {} instead",
+        warn(format!(
+            "local override masks saved settings; updating {} instead",
             destination.display()
-        );
+        ));
     }
     refuse_child_config_write(root, destination)?;
     if slot == ConfigWriteTarget::SharedDefaults && !apply_selection && !fs.exists(destination) {
@@ -964,7 +989,7 @@ impl Config {
                 .keys()
                 .filter(|key| !allowed_top.contains(&key.as_str()))
             {
-                eprintln!("Warning: {}: unknown config key `{key}`", path.display());
+                warn(format!("{}: unknown config key `{key}`", path.display()));
             }
             if let Some(default) = table.get("default").and_then(toml::Value::as_table) {
                 for key in default.keys().filter(|key| {
@@ -982,18 +1007,18 @@ impl Config {
                     ]
                     .contains(&key.as_str())
                 }) {
-                    eprintln!(
-                        "Warning: {}: unknown config key `default.{key}`",
+                    warn(format!(
+                        "{}: unknown config key `default.{key}`",
                         path.display()
-                    );
+                    ));
                 }
             }
             if let Some(template) = table.get("template").and_then(toml::Value::as_table) {
                 for key in template.keys().filter(|key| *key != "paths") {
-                    eprintln!(
-                        "Warning: {}: unknown config key `template.{key}`",
+                    warn(format!(
+                        "{}: unknown config key `template.{key}`",
                         path.display()
-                    );
+                    ));
                 }
             }
             if let Some(subdirs) = table.get("subdirs").and_then(toml::Value::as_array) {
@@ -1015,20 +1040,20 @@ impl Config {
                             ]
                             .contains(&key.as_str())
                         }) {
-                            eprintln!(
-                                "Warning: {}: unknown config key `subdirs[{index}].{key}`",
+                            warn(format!(
+                                "{}: unknown config key `subdirs[{index}].{key}`",
                                 path.display()
-                            );
+                            ));
                         }
                     }
                 }
             }
             if let Some(scan) = table.get("scan").and_then(toml::Value::as_table) {
                 for key in scan.keys().filter(|key| *key != "exclude") {
-                    eprintln!(
-                        "Warning: {}: unknown config key `scan.{key}`",
+                    warn(format!(
+                        "{}: unknown config key `scan.{key}`",
                         path.display()
-                    );
+                    ));
                 }
             }
         }
@@ -1229,7 +1254,7 @@ impl Config {
         let root = Self::project_root()?;
         let cwd = std::env::current_dir().context("Could not determine current directory")?;
         for warning in child_config_warnings(&root, &cwd, &Self::project_path()?) {
-            eprintln!("{warning}");
+            emit_diagnostic(&warning);
         }
         let global = Self::read_config(&Self::global_path()?, true)?.unwrap_or_default();
         let dir = Self::project_config_dir()?;
@@ -1252,7 +1277,7 @@ impl Config {
         let root = Self::project_root()?;
         let cwd = std::env::current_dir().context("Could not determine current directory")?;
         for warning in child_config_warnings(&root, &cwd, &Self::project_path()?) {
-            eprintln!("{warning}");
+            emit_diagnostic(&warning);
         }
         let relative = match subdir {
             Some(path) => {
@@ -1293,7 +1318,7 @@ impl Config {
     }
     pub fn set_value(key: &str, raw_value: &str) -> Result<bool> {
         if !CONFIG_KEYS.contains(&key) {
-            eprintln!("Warning: unknown config key `{key}`; ignored");
+            warn(format!("unknown config key `{key}`; ignored"));
             return Ok(false);
         }
 
@@ -1367,10 +1392,10 @@ impl Config {
             }
         }
         if masked {
-            eprintln!(
-                "Warning: local override masks `{key}`; updated the masking local override in {}",
+            warn(format!(
+                "local override masks `{key}`; updated the masking local override in {}",
                 destination.display()
-            );
+            ));
         }
 
         let existing = fs.read_to_string(&destination);
@@ -1450,7 +1475,11 @@ impl Config {
         let context = cli_context();
         let target = if let Some(target) = context.config_target {
             choose_write_target(&relative, Some(target), true, None)?
-        } else if relative.is_empty() || context.yes || !std::io::stdin().is_terminal() {
+        } else if relative.is_empty()
+            || context.yes
+            || context.no_input
+            || !std::io::stdin().is_terminal()
+        {
             choose_write_target(&relative, None, true, None)?
         } else {
             prompt_config_target(&relative)?

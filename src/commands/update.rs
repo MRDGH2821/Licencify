@@ -51,7 +51,7 @@ pub fn cmd_update(
         ),
         true,
     )? {
-        println!("Aborted.");
+        eprintln!("Aborted.");
         return Ok(());
     }
 

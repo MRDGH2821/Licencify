@@ -80,6 +80,12 @@ licencify search bsd
 licencify detect
 ```
 
+`--verbose` and `--quiet` are global and cannot be combined.
+`--no-input`, or `LICENCIFY_NO_INPUT=1`, skips prompts and exits 2 when a required value is missing.
+`--json` prints data on stdout and leaves warnings and progress on stderr.
+Exit status is 0 for success, 1 for a compliance or runtime failure, 2 for usage or missing input, and 75 when an upstream service is temporarily unavailable.
+`NO_COLOR` turns off ANSI styling.
+
 ## Usage
 
 ```text
@@ -126,10 +132,10 @@ Options:
       --email <EMAIL>
           Contact email address
 
-  -y, --year <YEAR>
+      --year <YEAR>
           Copyright year (default: current year)
 
-  -f, --format <FORMAT>
+      --format <FORMAT>
           Output format: txt (default), html, or md
 
           Possible values:
@@ -139,7 +145,7 @@ Options:
 
           [default: txt]
 
-  -Y, --yes
+  -y, --yes
           Skip all prompts and use defaults
 
       --permit-promotion
@@ -149,7 +155,7 @@ Options:
           Print help (see a summary with '-h')
 ```
 
-The `-Y` (or `--yes`) flag is useful for scripting — it skips all confirmation prompts and uses defaults for any unset values.
+The `-y` (or `--yes`) flag is useful for scripting — it skips all confirmation prompts and uses defaults for any unset values. `-Y` is still accepted.
 
 `--permit-promotion` is separate from `--yes`: promotion requires exactly one
 matching additional file and retains that file's format. An ambiguous set of
@@ -206,10 +212,10 @@ Options:
       --email <EMAIL>
           Contact email address
 
-  -y, --year <YEAR>
+      --year <YEAR>
           Copyright year
 
-  -f, --format <FORMAT>
+      --format <FORMAT>
           Output format: txt (default), html, or md
 
           Possible values:
@@ -219,7 +225,7 @@ Options:
 
           [default: txt]
 
-  -Y, --yes
+  -y, --yes
           Skip confirmation prompts
 
       --permit-promotion

@@ -43,6 +43,8 @@ impl Project {
             .current_dir(&self.root)
             .env("GIT_CONFIG_GLOBAL", self.parent.join("gitconfig"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
             .status()
             .unwrap();
         assert!(status.success());
@@ -302,6 +304,8 @@ fn apply_reports_git_fallbacks_and_fails_without_git_name() {
         .current_dir(&missing_name.root)
         .env("GIT_CONFIG_GLOBAL", missing_name.parent.join("gitconfig"))
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
         .status()
         .unwrap();
     assert!(status.success());
@@ -325,6 +329,8 @@ fn apply_leaves_email_empty_when_git_has_no_email() {
         .current_dir(&project.root)
         .env("GIT_CONFIG_GLOBAL", project.parent.join("gitconfig"))
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
         .status()
         .unwrap();
     assert!(status.success());

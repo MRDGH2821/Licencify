@@ -81,9 +81,9 @@ pub fn cmd_scan(expected_primary: Option<&str>) -> Result<()> {
     for exclude in &excludes {
         for subdir in &subdir_paths {
             if overlaps(exclude, subdir) {
-                eprintln!(
-                    "Warning: scan exclusion `{exclude}` overlaps configured subdir `{subdir}`; scanning that subdir anyway"
-                );
+                crate::config::warn(format!(
+                    "scan exclusion `{exclude}` overlaps configured subdir `{subdir}`; scanning that subdir anyway"
+                ));
             }
         }
     }
@@ -186,7 +186,7 @@ pub fn cmd_scan(expected_primary: Option<&str>) -> Result<()> {
             root.join(dir)
         };
         if !dir.is_empty() && !path.is_dir() {
-            eprintln!("Warning: missing configured directory {dir}");
+            crate::config::warn(format!("missing configured directory {dir}"));
             continue;
         }
         if !path.is_dir() {
@@ -200,7 +200,7 @@ pub fn cmd_scan(expected_primary: Option<&str>) -> Result<()> {
                 .iter()
                 .any(|found| found.dir == *dir && found.primary_name);
             if !present {
-                eprintln!("Warning: missing expected primary {primary} in {label}");
+                crate::config::warn(format!("missing expected primary {primary} in {label}"));
             }
         }
         for id in &additional {
@@ -216,7 +216,7 @@ pub fn cmd_scan(expected_primary: Option<&str>) -> Result<()> {
                             .is_some_and(|got| same_id(got, id)))
             });
             if !present {
-                eprintln!("Warning: missing expected additional {id} in {label}");
+                crate::config::warn(format!("missing expected additional {id} in {label}"));
             }
         }
     }
@@ -271,7 +271,7 @@ pub fn cmd_scan(expected_primary: Option<&str>) -> Result<()> {
         } else if let Some(id) = &found.filename_claim {
             lines.push(format!("{}: claimed {id}", found.rel));
         } else {
-            eprintln!("Warning: unknown licence content in {}", found.rel);
+            crate::config::warn(format!("unknown licence content in {}", found.rel));
             lines.push(format!("{}: unknown", found.rel));
         }
     }
@@ -307,7 +307,7 @@ fn keep_entry(
         match std::fs::canonicalize(entry.path()) {
             Ok(canon) if canon.starts_with(root) => {}
             Ok(_) => {
-                eprintln!("Warning: skipped symlink {rel} outside the project root");
+                crate::config::warn(format!("skipped symlink {rel} outside the project root"));
                 return false;
             }
             Err(err) => {
