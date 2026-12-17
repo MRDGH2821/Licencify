@@ -509,3 +509,28 @@ fn init_dry_run_previews_a_root_move_without_writing() {
     assert!(project.root.join("LICENSE").exists());
     assert!(!project.root.join("LICENSES").exists());
 }
+
+#[test]
+fn init_previews_and_syncs_reuse_annotations() {
+    let project = Project::new();
+    project.write("src/lib.rs", "fn demo() {}\n");
+    project.write(
+        ".config/licencify/config.toml",
+        "version = 1\nlicencify-version = 1\n\n[default]\nlicence = \"MIT\"\nauthor = \"Ada Lovelace\"\nyear = \"2026\"\nbasename = \"LICENCE\"\n\n[[annotations]]\npath = \"src/lib.rs\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"MIT\"\n",
+    );
+
+    let preview = project.run(&["init", "--dry-run"]);
+    assert!(preview.status.success(), "{}", text(&preview.stderr));
+    assert!(
+        text(&preview.stdout).contains("REUSE.toml"),
+        "{}",
+        text(&preview.stdout)
+    );
+    assert!(!project.root.join("REUSE.toml").exists());
+
+    let output = project.run(&["init", "--yes"]);
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let reuse = fs::read_to_string(project.root.join("REUSE.toml")).unwrap();
+    assert!(reuse.contains("src/lib.rs"), "{reuse}");
+    assert!(reuse.contains("MIT"), "{reuse}");
+}
