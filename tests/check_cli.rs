@@ -412,6 +412,28 @@ fn fossil_ignore_rules_apply_to_check_and_report() {
 }
 
 #[test]
+fn pijul_ignore_rules_apply_to_check_and_report() {
+    let project = Project::plain();
+    fs::create_dir_all(project.root.join(".pijul")).unwrap();
+    write(&project.root, ".ignore", "build/**\n");
+    write(&project.root, "src/ok.rs", mit_header());
+    write(&project.root, "build/secret.rs", "unlicensed\n");
+    write(
+        &project.root,
+        "licencify.toml",
+        "# SPDX-FileCopyrightText: 2026 Ada Lovelace\n# SPDX-License-Identifier: MIT\nversion = 1\nlicencify-version = 1\nignore-patterns = [\"!build/secret.rs\"]\n",
+    );
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+
+    let stdout = assert_ok(&project.run(&["check"]));
+    assert!(stdout.contains("compliant"), "{stdout}");
+    assert!(!stdout.contains("build/secret.rs"), "{stdout}");
+
+    let report = assert_ok(&project.run(&["report"]));
+    assert!(!report.contains("./build/secret.rs"), "{report}");
+}
+
+#[test]
 fn jujutsu_ignore_rules_apply_to_check_and_report() {
     let project = Project::plain();
     fs::create_dir_all(project.root.join(".jj")).unwrap();
