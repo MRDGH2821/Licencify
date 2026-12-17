@@ -264,6 +264,209 @@ fn link_targets() -> &'static Regex {
     &RE
 }
 
+const MANAGED_START: &str = "<!-- licencify:readme -->";
+const MANAGED_END: &str = "<!-- /licencify:readme -->";
+
+/// Result of checking or updating one README.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadmeStatus {
+    pub path: Option<String>,
+    pub drift: bool,
+    pub changed: bool,
+    pub dry_run: bool,
+    pub warnings: Vec<String>,
+}
+
+/// Compare or update the managed licence section.
+///
+/// `write` stores the new text. A missing default README is left absent.
+/// An explicit path that does not exist is an error.
+pub fn sync_readme(
+    explicit: Option<&Path>,
+    ids: &[String],
+    single: bool,
+    dry_run: bool,
+    write: bool,
+) -> Result<ReadmeStatus> {
+    let fs = global_fs();
+    let Some(path) = resolve_readme(&*fs, explicit)? else {
+        return Ok(ReadmeStatus {
+            path: None,
+            drift: false,
+            changed: false,
+            dry_run,
+            warnings: Vec::new(),
+        });
+    };
+    let name = path.display().to_string();
+    let content = fs
+        .read_to_string(&path)
+        .ok_or_else(|| anyhow!("could not read {name}"))?;
+    let block = managed_block(&*fs, ids, single);
+    let updated = merge_block(&content, block.as_deref());
+    let changed = updated != content;
+    let link = linked_file(&*fs, ids, single);
+    let warnings = stale_manual_references(&updated, &name, link.as_deref().unwrap_or(""));
+    if write && !dry_run && changed {
+        fs.write(&path, &updated)
+            .map_err(|error| anyhow!("could not write {name}: {error}"))?;
+    }
+    Ok(ReadmeStatus {
+        path: Some(name),
+        drift: changed,
+        changed: changed && (write || dry_run),
+        dry_run,
+        warnings,
+    })
+}
+
+fn resolve_readme(fs: &dyn Fs, explicit: Option<&Path>) -> Result<Option<std::path::PathBuf>> {
+    if let Some(path) = explicit {
+        if !fs.exists(path) {
+            anyhow::bail!("{} does not exist", path.display());
+        }
+        if !is_markdown(path) {
+            anyhow::bail!("{} is not a Markdown README", path.display());
+        }
+        return Ok(Some(path.to_path_buf()));
+    }
+    let Some(name) = find_readme(fs) else {
+        return Ok(None);
+    };
+    let path = Path::new(name);
+    if !is_markdown(path) {
+        return Ok(None);
+    }
+    Ok(Some(path.to_path_buf()))
+}
+
+fn is_markdown(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|ext| ext.to_str()),
+        Some("md" | "markdown")
+    )
+}
+
+fn linked_file(fs: &dyn Fs, ids: &[String], single: bool) -> Option<String> {
+    if !single || ids.len() != 1 {
+        return None;
+    }
+    if let Some(root) = root_filename(fs) {
+        return Some(root);
+    }
+    let licenses = format!("LICENSES/{}.txt", ids[0]);
+    fs.exists(Path::new(&licenses)).then_some(licenses)
+}
+
+fn root_filename(fs: &dyn Fs) -> Option<String> {
+    crate::licence_name::LicenceName::primary_variants()
+        .into_iter()
+        .find(|path| fs.exists(path))
+        .and_then(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .map(str::to_string)
+        })
+}
+
+fn managed_block(fs: &dyn Fs, ids: &[String], single: bool) -> Option<String> {
+    if ids.is_empty() {
+        return None;
+    }
+    if single && ids.len() == 1 {
+        let id = &ids[0];
+        if let Some(file) = linked_file(fs, ids, true) {
+            return Some(format!(
+                "{MANAGED_START}\n{}\n\n{}{MANAGED_END}\n",
+                badge_markdown(id, &file),
+                license_section(id, &file)
+            ));
+        }
+        return Some(format!(
+            "{MANAGED_START}\n## License\n\nThis project is licensed under the {id} licence.\n{MANAGED_END}\n"
+        ));
+    }
+    let present: Vec<&String> = ids
+        .iter()
+        .filter(|id| fs.exists(Path::new(&format!("LICENSES/{id}.txt"))))
+        .collect();
+    let directory = fs.exists(Path::new("LICENSES"));
+    if present.is_empty() && !directory {
+        return Some(format!(
+            "{MANAGED_START}\n## License\n\nThis project uses more than one licence.\n{MANAGED_END}\n"
+        ));
+    }
+    let mut body =
+        format!("{MANAGED_START}\n## License\n\nThis project uses more than one licence.");
+    if directory {
+        body.push_str(" See [LICENSES/](LICENSES/).");
+    }
+    body.push_str("\n\n");
+    for id in present {
+        body.push_str(&format!("- [{id}](LICENSES/{id}.txt)\n"));
+    }
+    body.push_str(MANAGED_END);
+    body.push('\n');
+    Some(body)
+}
+
+fn merge_block(content: &str, block: Option<&str>) -> String {
+    if let Some((start, end)) = managed_bounds(content) {
+        let mut next = String::new();
+        next.push_str(&content[..start]);
+        if let Some(block) = block {
+            next.push_str(block);
+        }
+        next.push_str(&content[end..]);
+        return next;
+    }
+    let Some(block) = block else {
+        return content.to_string();
+    };
+    if managed_badge().is_match(content) || managed_section().is_match(content) {
+        let stripped = strip_legacy(content);
+        if licence_heading().is_match(&without_fences(&stripped)) {
+            return stripped;
+        }
+        return append_block(&stripped, block);
+    }
+    if licence_heading().is_match(&without_fences(content)) {
+        return content.to_string();
+    }
+    append_block(content, block)
+}
+
+fn managed_bounds(content: &str) -> Option<(usize, usize)> {
+    let start = content.find(MANAGED_START)?;
+    let end = content[start..].find(MANAGED_END)? + start + MANAGED_END.len();
+    let end = if content[end..].starts_with('\n') {
+        end + 1
+    } else {
+        end
+    };
+    Some((start, end))
+}
+
+fn strip_legacy(content: &str) -> String {
+    let without_badge = managed_badge().replace_all(content, "");
+    managed_section()
+        .replace_all(&without_badge, "")
+        .into_owned()
+}
+
+fn append_block(body: &str, block: &str) -> String {
+    if body.trim().is_empty() {
+        return block.to_string();
+    }
+    let mut next = body.trim_end().to_string();
+    next.push_str("\n\n");
+    next.push_str(block);
+    if !next.ends_with('\n') {
+        next.push('\n');
+    }
+    next
+}
+
 fn fenced_block() -> &'static Regex {
     static RE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?s)```.*?```|~~~.*?~~~").expect("code fence"));
