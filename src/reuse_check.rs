@@ -168,7 +168,7 @@ struct Finding {
 
 struct Skipped {
     path: String,
-    reason: &'static str,
+    reason: String,
 }
 
 struct Described {
@@ -261,6 +261,10 @@ fn survey(paths: &[PathBuf]) -> Result<Survey> {
     if let Some(findings) = git_findings {
         return Ok(blocked(root, selected, findings));
     }
+    let (vcs_matcher, vcs_findings) = build_vcs_matcher(&root, &listed)?;
+    if let Some(findings) = vcs_findings {
+        return Ok(blocked(root, selected, findings));
+    }
     let pattern_lines = ignore_pattern_lines(&listed);
     let pattern_matcher = match build_pattern_matcher(&root, &pattern_lines) {
         Ok(matcher) => matcher,
@@ -270,6 +274,7 @@ fn survey(paths: &[PathBuf]) -> Result<Survey> {
     let skipped = record_skips(
         &root,
         &git_matcher,
+        &vcs_matcher,
         &pattern_matcher,
         whole,
         &selected_paths,
@@ -280,6 +285,7 @@ fn survey(paths: &[PathBuf]) -> Result<Survey> {
         &root,
         &listed,
         &git_matcher,
+        &vcs_matcher,
         &pattern_matcher,
         whole,
         &selected_paths,
@@ -380,7 +386,12 @@ fn list_files(root: &Path) -> Result<Vec<(String, PathBuf)>> {
         .hidden(false)
         .parents(false)
         .follow_links(false)
-        .filter_entry(|entry| entry.file_name().to_str() != Some(".git"));
+        .filter_entry(|entry| {
+            !matches!(
+                entry.file_name().to_str(),
+                Some(".git" | ".hg" | ".jj" | ".pijul" | ".fossil-settings")
+            )
+        });
     let mut files = Vec::new();
     for entry in builder.build() {
         let entry = entry.context("could not list the project")?;
@@ -492,6 +503,223 @@ fn build_git_matcher(
     }
     let matcher = builder.build().context("could not read Git ignore rules")?;
     Ok((matcher, None))
+}
+
+#[derive(Default)]
+struct VcsIgnores {
+    matchers: Vec<VcsIgnoreMatcher>,
+}
+
+struct VcsIgnoreMatcher {
+    kind: &'static str,
+    glob: Vec<ignore::gitignore::Gitignore>,
+    regex: Vec<(String, Regex)>,
+}
+
+fn build_vcs_matcher(
+    root: &Path,
+    listed: &[(String, PathBuf)],
+) -> Result<(VcsIgnores, Option<Vec<Finding>>)> {
+    let mut vcs = VcsIgnores::default();
+    let mut findings = Vec::new();
+
+    if root.join(".hg").is_dir()
+        && let Some(path) = listed
+            .iter()
+            .find(|(rel, _)| rel == ".hgignore")
+            .map(|(_, path)| path)
+    {
+        match build_mercurial_matcher(root, path, ".hgignore") {
+            Ok(matcher) => vcs.matchers.push(matcher),
+            Err(finding) => findings.push(finding),
+        }
+    }
+
+    if root.join(".fossil-settings").is_dir() {
+        let path = root.join(".fossil-settings/ignore-glob");
+        if path.is_file() {
+            match build_plain_vcs_matcher(root, &path, "Fossil", ".fossil-settings/ignore-glob") {
+                Ok(matcher) => vcs.matchers.push(matcher),
+                Err(finding) => findings.push(finding),
+            }
+        }
+    }
+
+    if root.join(".jj").is_dir() {
+        for rel in [".jjignore", ".ignore", ".gitignore"] {
+            if let Some(path) = listed
+                .iter()
+                .find(|(listed_rel, _)| listed_rel == rel)
+                .map(|(_, path)| path)
+            {
+                match build_plain_vcs_matcher(root, path, "Jujutsu", rel) {
+                    Ok(matcher) => vcs.matchers.push(matcher),
+                    Err(finding) => findings.push(finding),
+                }
+            }
+        }
+    }
+
+    if root.join(".pijul").is_dir() || root.join(".pijul").is_file() {
+        for rel in [".ignore", ".pijulignore"] {
+            if let Some(path) = listed
+                .iter()
+                .find(|(listed_rel, _)| listed_rel == rel)
+                .map(|(_, path)| path)
+            {
+                match build_plain_vcs_matcher(root, path, "Pijul", rel) {
+                    Ok(matcher) => vcs.matchers.push(matcher),
+                    Err(finding) => findings.push(finding),
+                }
+            }
+        }
+    }
+
+    if findings.is_empty() {
+        Ok((vcs, None))
+    } else {
+        Ok((vcs, Some(findings)))
+    }
+}
+
+fn read_ignore_text(path: &Path) -> std::result::Result<String, String> {
+    let bytes = std::fs::read(path).map_err(|err| format!("unreadable ignore rules: {err}"))?;
+    if bytes.contains(&0) {
+        return Err("malformed ignore rules: NUL byte".to_string());
+    }
+    String::from_utf8(bytes).map_err(|err| format!("malformed ignore rules: invalid UTF-8: {err}"))
+}
+
+fn build_plain_vcs_matcher(
+    root: &Path,
+    path: &Path,
+    kind: &'static str,
+    rel: &str,
+) -> std::result::Result<VcsIgnoreMatcher, Finding> {
+    let text = read_ignore_text(path).map_err(|message| {
+        if message.starts_with("unreadable") {
+            finding(rel, "unreadable-ignore", message)
+        } else {
+            finding(rel, "invalid-ignore", message)
+        }
+    })?;
+    let mut builder = GitignoreBuilder::new(root);
+    for line in text.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Err(err) = builder.add_line(Some(root.to_path_buf()), line) {
+            return Err(finding(
+                rel,
+                "invalid-ignore",
+                format!("malformed ignore rules: {err}"),
+            ));
+        }
+    }
+    let matcher = builder.build().map_err(|err| {
+        finding(
+            rel,
+            "invalid-ignore",
+            format!("malformed ignore rules: {err}"),
+        )
+    })?;
+    Ok(VcsIgnoreMatcher {
+        kind,
+        glob: vec![matcher],
+        regex: Vec::new(),
+    })
+}
+
+fn build_mercurial_matcher(
+    root: &Path,
+    path: &Path,
+    rel: &str,
+) -> std::result::Result<VcsIgnoreMatcher, Finding> {
+    let text = read_ignore_text(path).map_err(|message| {
+        if message.starts_with("unreadable") {
+            finding(rel, "unreadable-ignore", message)
+        } else {
+            finding(rel, "invalid-ignore", message)
+        }
+    })?;
+    let mut syntax = "glob";
+    let mut glob_lines = Vec::new();
+    let mut regexes = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(value) = line.strip_prefix("syntax:") {
+            syntax = value.trim();
+            if !matches!(syntax, "glob" | "regexp" | "regex") {
+                return Err(finding(
+                    rel,
+                    "invalid-ignore",
+                    format!("malformed Mercurial ignore syntax: {syntax}"),
+                ));
+            }
+            continue;
+        }
+        if let Some(pattern) = line.strip_prefix("glob:") {
+            glob_lines.push(pattern);
+            continue;
+        }
+        if let Some(pattern) = line
+            .strip_prefix("regex:")
+            .or_else(|| line.strip_prefix("regexp:"))
+        {
+            let compiled = Regex::new(pattern).map_err(|err| {
+                finding(
+                    rel,
+                    "invalid-ignore",
+                    format!("malformed Mercurial regex ignore rule: {err}"),
+                )
+            })?;
+            regexes.push((pattern.to_string(), compiled));
+            continue;
+        }
+        match syntax {
+            "regexp" | "regex" => {
+                let compiled = Regex::new(line).map_err(|err| {
+                    finding(
+                        rel,
+                        "invalid-ignore",
+                        format!("malformed Mercurial regex ignore rule: {err}"),
+                    )
+                })?;
+                regexes.push((line.to_string(), compiled));
+            }
+            _ => glob_lines.push(line),
+        }
+    }
+
+    let mut glob_matchers = Vec::new();
+    if !glob_lines.is_empty() {
+        let mut builder = GitignoreBuilder::new(root);
+        for line in glob_lines {
+            if let Err(err) = builder.add_line(Some(root.to_path_buf()), line) {
+                return Err(finding(
+                    rel,
+                    "invalid-ignore",
+                    format!("malformed Mercurial glob ignore rule: {err}"),
+                ));
+            }
+        }
+        let matcher = builder.build().map_err(|err| {
+            finding(
+                rel,
+                "invalid-ignore",
+                format!("malformed Mercurial ignore rules: {err}"),
+            )
+        })?;
+        glob_matchers.push(matcher);
+    }
+    Ok(VcsIgnoreMatcher {
+        kind: "Mercurial",
+        glob: glob_matchers,
+        regex: regexes,
+    })
 }
 
 fn empty_ignore(root: &Path) -> ignore::gitignore::Gitignore {
@@ -1012,6 +1240,7 @@ fn covered_files(
     root: &Path,
     listed: &[(String, PathBuf)],
     git: &ignore::gitignore::Gitignore,
+    vcs: &VcsIgnores,
     patterns: &ignore::gitignore::Gitignore,
     whole: bool,
     selected: &[String],
@@ -1024,7 +1253,7 @@ fn covered_files(
         if !is_covered(rel) {
             continue;
         }
-        if ignored(git, patterns, path, false) {
+        if ignored(root, git, vcs, patterns, path, false) {
             continue;
         }
         if !whole && !selected_in_scope(selected, rel) {
@@ -1050,37 +1279,67 @@ fn is_covered(rel: &str) -> bool {
     if rel == "LICENSES" || rel.starts_with("LICENSES/") {
         return false;
     }
+    if matches!(
+        rel,
+        ".hgignore" | ".jjignore" | ".pijulignore" | ".ignore" | ".fossil-settings/ignore-glob"
+    ) {
+        return false;
+    }
     !rel.ends_with(".license")
 }
 
 fn ignore_reason(
+    root: &Path,
     git: &ignore::gitignore::Gitignore,
+    vcs: &VcsIgnores,
     patterns: &ignore::gitignore::Gitignore,
     path: &Path,
     is_dir: bool,
-) -> Option<&'static str> {
+) -> Option<String> {
     if matches!(
         git.matched_path_or_any_parents(path, is_dir),
         ignore::Match::Ignore(_)
     ) {
-        return Some("ignored by Git");
+        return Some("ignored by Git".to_string());
+    }
+    let rel = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    for matcher in &vcs.matchers {
+        for glob in &matcher.glob {
+            if matches!(
+                glob.matched_path_or_any_parents(path, is_dir),
+                ignore::Match::Ignore(_)
+            ) {
+                return Some(format!("ignored by {}", matcher.kind));
+            }
+        }
+        for (_, regex) in &matcher.regex {
+            if regex.is_match(&rel) {
+                return Some(format!("ignored by {}", matcher.kind));
+            }
+        }
     }
     if matches!(
         patterns.matched_path_or_any_parents(path, is_dir),
         ignore::Match::Ignore(_)
     ) {
-        return Some("ignored by ignore-patterns");
+        return Some("ignored by ignore-patterns".to_string());
     }
     None
 }
 
 fn ignored(
+    root: &Path,
     git: &ignore::gitignore::Gitignore,
+    vcs: &VcsIgnores,
     patterns: &ignore::gitignore::Gitignore,
     path: &Path,
     is_dir: bool,
 ) -> bool {
-    ignore_reason(git, patterns, path, is_dir).is_some()
+    ignore_reason(root, git, vcs, patterns, path, is_dir).is_some()
 }
 
 fn describe_file(
@@ -1572,6 +1831,7 @@ fn licence_file_ids(listed: &[(String, PathBuf)]) -> Vec<(String, String)> {
 fn record_skips(
     root: &Path,
     git: &ignore::gitignore::Gitignore,
+    vcs: &VcsIgnores,
     patterns: &ignore::gitignore::Gitignore,
     whole: bool,
     selected: &[String],
@@ -1583,7 +1843,7 @@ fn record_skips(
     for rel in selected {
         let absolute = root.join(rel);
         let is_dir = absolute.is_dir();
-        if let Some(reason) = ignore_reason(git, patterns, &absolute, is_dir) {
+        if let Some(reason) = ignore_reason(root, git, vcs, patterns, &absolute, is_dir) {
             skipped.push(Skipped {
                 path: rel.clone(),
                 reason,
@@ -1591,7 +1851,7 @@ fn record_skips(
         } else if !is_dir && !is_covered(rel) {
             skipped.push(Skipped {
                 path: rel.clone(),
-                reason: "not a covered file",
+                reason: "not a covered file".to_string(),
             });
         }
     }
