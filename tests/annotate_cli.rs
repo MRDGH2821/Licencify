@@ -277,3 +277,81 @@ fn annotate_auto_uses_headers_or_license_files() {
         text(&check.stderr)
     );
 }
+
+#[test]
+fn annotate_reuse_toml_records_the_file_and_can_override() {
+    let project = Project::git();
+    write(&project.root, "src/foo.rs", "fn foo() {}\n");
+    let source = fs::read(project.root.join("src/foo.rs")).unwrap();
+    let args = [
+        "annotate",
+        "src/foo.rs",
+        "--style",
+        "reuse-toml",
+        "--override-reuse",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ];
+
+    let output = project.run(&args);
+    assert_eq!(code(&output), 0, "{}", text(&output.stderr));
+    assert_eq!(fs::read(project.root.join("src/foo.rs")).unwrap(), source);
+    let reuse = fs::read_to_string(project.root.join("REUSE.toml")).unwrap();
+    assert!(reuse.contains("version = 1"), "{reuse}");
+    assert!(reuse.contains("path = \"src/foo.rs\""), "{reuse}");
+    assert!(
+        reuse.contains("SPDX-FileCopyrightText = \"2026 Ada Lovelace\""),
+        "{reuse}"
+    );
+    assert!(
+        reuse.contains("SPDX-License-Identifier = \"MIT\""),
+        "{reuse}"
+    );
+    assert!(reuse.contains("precedence = \"override\""), "{reuse}");
+    assert_eq!(reuse.matches("path = \"src/foo.rs\"").count(), 1, "{reuse}");
+
+    let check = project.run(&["check"]);
+    assert_eq!(
+        code(&check),
+        0,
+        "stdout:\n{}\nstderr:\n{}",
+        text(&check.stdout),
+        text(&check.stderr)
+    );
+
+    let again = project.run(&args);
+    assert_eq!(code(&again), 0, "{}", text(&again.stderr));
+    assert!(
+        text(&again.stdout).contains("No changes."),
+        "{}",
+        text(&again.stdout)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("REUSE.toml")).unwrap(),
+        reuse
+    );
+
+    let plain = Project::git();
+    write(&plain.root, "src/foo.rs", "fn foo() {}\n");
+    let output = plain.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--style",
+        "reuse-toml",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&output), 0, "{}", text(&output.stderr));
+    let reuse = fs::read_to_string(plain.root.join("REUSE.toml")).unwrap();
+    assert!(!reuse.contains("precedence"), "{reuse}");
+}
