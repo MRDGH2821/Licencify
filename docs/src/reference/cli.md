@@ -89,7 +89,7 @@ The old command names are gone, and they have no aliases. Each one exits 2 and p
 
 ## config
 
-`config get`, `config list`, and `config set` read and write version 1 configuration. `config migrate` converts an unversioned file or a file that still has `[[subdirs]]`. Assignments and layer rules are in [Nest configuration](../how-to/nested-configuration.md). The migration preview is in [Migrate configuration](../how-to/migrate.md).
+`config get`, `config list`, and `config set` read and write version 1 configuration. `config migrate` converts an unversioned file or a file that still has `[[subdirs]]`. Assignments and layer rules are in [Nest configuration](../how-to/nested-configuration.md). The file shape is in [Configuration schema](schema.md). The migration preview is in [Migrate configuration](../how-to/migrate.md).
 
 - `config get KEY` prints one effective value. `--path` focuses `[[annotations]]` on a project-relative file.
 - `config list` prints loaded files and effective values, with the same `--path`.

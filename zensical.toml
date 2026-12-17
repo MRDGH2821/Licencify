@@ -21,7 +21,10 @@ nav = [
     { "Overview" = "reference/index.md" },
     { "Command line" = "reference/cli.md" },
     { "SPDX cache" = "reference/cache.md" },
-    { "README command" = "reference/readme.md" }
+    { "README command" = "reference/readme.md" },
+    { "Configuration schema" = "reference/schema.md" },
+    { "Custom templates" = "reference/templates.md" },
+    { "Package manifests" = "reference/manifests.md" }
   ] }
 ]
 site_name = "Licencify"
