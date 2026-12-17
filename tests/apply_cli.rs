@@ -1040,6 +1040,75 @@ fn apply_proprietary_no_file_fails_without_existing_notice() {
 }
 
 #[test]
+fn apply_proprietary_manifest_uses_licenses_notice_when_root_is_absent() {
+    let project = Project::new();
+    write_manifests(&project);
+    project.write(
+        "LICENSES/LicenseRef-Proprietary.txt",
+        "All Rights Reserved\nProprietary and confidential\n",
+    );
+    project.write(
+        ".config/licencify/config.toml",
+        "[default]\nlicence = \"LicenseRef-Proprietary\"\nauthor = \"Author\"\n",
+    );
+
+    let output = project.apply_with_args("en_US.UTF-8", &["--no-file", "--update-manifest"]);
+
+    assert_success(&output);
+    let cargo = fs::read_to_string(project.root.join("Cargo.toml")).unwrap();
+    assert!(
+        cargo.contains("license-file = \"LICENSES/LicenseRef-Proprietary.txt\""),
+        "{cargo}"
+    );
+    assert!(cargo.contains("publish = false"), "{cargo}");
+    assert!(!cargo.contains("license ="), "{cargo}");
+    let npm = fs::read_to_string(project.root.join("package.json")).unwrap();
+    assert!(npm.contains("\"private\": true"), "{npm}");
+    assert!(
+        npm.contains("SEE LICENSE IN LICENSES/LicenseRef-Proprietary.txt"),
+        "{npm}"
+    );
+    let python = fs::read_to_string(project.root.join("pyproject.toml")).unwrap();
+    assert!(
+        python.contains("LICENSES/LicenseRef-Proprietary.txt"),
+        "{python}"
+    );
+    assert!(!project.root.join("LICENSE.txt").exists());
+    assert!(!project.root.join("LICENCE").exists());
+}
+
+#[test]
+fn apply_proprietary_manifest_prefers_root_notice_over_licenses_file() {
+    let project = Project::new();
+    write_manifests(&project);
+    project.write(
+        "LICENCE",
+        "All Rights Reserved\nProprietary and confidential\n",
+    );
+    project.write(
+        "LICENSES/LicenseRef-Proprietary.txt",
+        "All Rights Reserved\nProprietary and confidential\n",
+    );
+    project.write(
+        ".config/licencify/config.toml",
+        "[default]\nlicence = \"proprietary\"\nauthor = \"Author\"\n",
+    );
+
+    let output = project.apply_with_args("en_US.UTF-8", &["--no-file", "--update-manifest"]);
+
+    assert_success(&output);
+    let cargo = fs::read_to_string(project.root.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("license-file = \"LICENCE\""), "{cargo}");
+    assert!(
+        !cargo.contains("LICENSES/LicenseRef-Proprietary.txt"),
+        "{cargo}"
+    );
+    let npm = fs::read_to_string(project.root.join("package.json")).unwrap();
+    assert!(npm.contains("SEE LICENSE IN LICENCE"), "{npm}");
+    assert!(!npm.contains("LICENSES/"), "{npm}");
+}
+
+#[test]
 fn apply_spdx_switch_keeps_private_flags_and_warns() {
     let project = Project::new();
     project.write(
