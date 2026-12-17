@@ -15,6 +15,27 @@ pub(crate) const SHARED_RELATIVE: &[&str] = &[
     ".config/licencify/config.toml",
 ];
 
+/// Directory a shared config covers. Files under `.config` cover its parent.
+pub(crate) fn covered_directory(config_rel: &str) -> String {
+    let mut dir = match config_rel.rfind('/') {
+        Some(index) => config_rel[..index].to_string(),
+        None => String::new(),
+    };
+    if dir.rsplit('/').next() == Some("licencify") {
+        dir = match dir.rfind('/') {
+            Some(index) => dir[..index].to_string(),
+            None => String::new(),
+        };
+    }
+    if dir.rsplit('/').next() == Some(".config") {
+        dir = match dir.rfind('/') {
+            Some(index) => dir[..index].to_string(),
+            None => String::new(),
+        };
+    }
+    dir
+}
+
 const DEFAULT_KEYS: &[&str] = &[
     "author",
     "company",

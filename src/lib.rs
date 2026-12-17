@@ -16,6 +16,7 @@ mod resolution;
 mod reuse_check;
 mod runtime;
 mod spdx;
+mod sync;
 mod template;
 
 use clap::Parser;
@@ -51,7 +52,8 @@ pub fn main() -> anyhow::Result<()> {
         Commands::Add { yes, .. }
         | Commands::Update { yes, .. }
         | Commands::Apply { yes, .. }
-        | Commands::Annotate { yes, .. } => *yes,
+        | Commands::Annotate { yes, .. }
+        | Commands::Sync { yes, .. } => *yes,
         _ => false,
     };
     config::set_cli_context(config::CliContext {
@@ -175,6 +177,7 @@ pub fn main() -> anyhow::Result<()> {
             dry_run,
             yes,
         ),
+        Commands::Sync { dry_run, yes } => commands::cmd_sync(dry_run, yes),
         Commands::Report {
             output,
             creator_person,

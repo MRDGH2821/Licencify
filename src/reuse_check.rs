@@ -694,7 +694,21 @@ fn push_toml_declarations(
         return;
     }
     match parse_annotations(rel, &value) {
-        Ok(decls) => into.extend(decls),
+        Ok(mut decls) => {
+            if licencify {
+                let covered = crate::nested_config::covered_directory(rel);
+                let depth = if covered.is_empty() {
+                    0
+                } else {
+                    covered.matches('/').count() + 1
+                };
+                for decl in &mut decls {
+                    decl.dir_rel = covered.clone();
+                    decl.depth = depth;
+                }
+            }
+            into.extend(decls);
+        }
         Err(message) => findings.push(finding(rel, "malformed-config", message)),
     }
 }

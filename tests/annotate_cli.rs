@@ -872,3 +872,137 @@ Comment: keep this
         "fn foo() {}\n"
     );
 }
+
+fn versioned_config(body: &str) -> String {
+    format!(
+        "# SPDX-FileCopyrightText: 2026 Ada Lovelace\n# SPDX-License-Identifier: MIT\nversion = 1\nlicencify-version = 1\n{body}"
+    )
+}
+
+#[test]
+fn sync_copies_annotations_and_annotate_offers_the_same_preview() {
+    let project = Project::git();
+    write(&project.root, "src/foo.rs", "fn foo() {}\n");
+    write(&project.root, "src/bar.rs", "fn bar() {}\n");
+    write(&project.root, "LICENSES/MIT.txt", "MIT\n");
+    write(
+        &project.root,
+        "licencify.toml",
+        &versioned_config(
+            "[default]\nlicence = \"GPL-3.0-only\"\n\n[[annotations]]\npath = \"src/bar.rs\"\nprecedence = \"closest\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"MIT\"\n",
+        ),
+    );
+    write(
+        &project.root,
+        "licencify.local.toml",
+        &versioned_config(
+            "[[annotations]]\npath = \"src/secret.rs\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"Apache-2.0\"\n",
+        ),
+    );
+    write(
+        &project.root,
+        "REUSE.toml",
+        "# SPDX-FileCopyrightText: 2026 Ada Lovelace\n# SPDX-License-Identifier: MIT\nversion = 1\n\n[[annotations]]\npath = \"src/foo.rs\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"MIT\"\n",
+    );
+    let before = fs::read_to_string(project.root.join("REUSE.toml")).unwrap();
+    let preview = project.run(&["sync", "--dry-run"]);
+    assert_eq!(code(&preview), 0, "{}", text(&preview.stderr));
+    assert!(
+        text(&preview.stdout).contains("REUSE.toml"),
+        "{}",
+        text(&preview.stdout)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("REUSE.toml")).unwrap(),
+        before
+    );
+
+    let applied = project.run(&["sync", "--yes"]);
+    assert_eq!(code(&applied), 0, "{}", text(&applied.stderr));
+    let reuse = fs::read_to_string(project.root.join("REUSE.toml")).unwrap();
+    assert!(reuse.contains("src/bar.rs"), "{reuse}");
+    assert!(reuse.contains("src/foo.rs"), "{reuse}");
+    assert!(!reuse.contains("src/secret.rs"), "{reuse}");
+    assert!(!reuse.contains("GPL-3.0-only"), "{reuse}");
+    fs::remove_file(project.root.join("licencify.local.toml")).unwrap();
+    let again = project.run(&["sync", "--yes"]);
+    assert_eq!(code(&again), 0, "{}", text(&again.stderr));
+    assert!(
+        text(&again.stdout).contains("No changes."),
+        "{}",
+        text(&again.stdout)
+    );
+    let check = project.run(&["check"]);
+    assert_eq!(code(&check), 0, "{}", text(&check.stdout));
+
+    let conflict = Project::git();
+    write(&conflict.root, "src/foo.rs", "fn foo() {}\n");
+    let original = "# SPDX-FileCopyrightText: 2026 Ada Lovelace\n# SPDX-License-Identifier: Apache-2.0\nversion = 1\n\n[[annotations]]\npath = \"src/foo.rs\"\nSPDX-FileCopyrightText = \"2020 Old Holder\"\nSPDX-License-Identifier = \"Apache-2.0\"\n";
+    write(&conflict.root, "REUSE.toml", original);
+    write(
+        &conflict.root,
+        "licencify.toml",
+        &versioned_config(
+            "[[annotations]]\npath = \"src/foo.rs\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"MIT\"\n",
+        ),
+    );
+    let blocked = conflict.run(&["sync", "--yes"]);
+    assert_eq!(code(&blocked), 1, "{}", text(&blocked.stdout));
+    assert!(
+        text(&blocked.stderr).contains("conflicts"),
+        "{}",
+        text(&blocked.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(conflict.root.join("REUSE.toml")).unwrap(),
+        original
+    );
+
+    let settings = Project::git();
+    write(
+        &settings.root,
+        "licencify.toml",
+        &versioned_config(
+            "[[annotations]]\npath = \"src/foo.rs\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"MIT\"\n\n[annotations.licencify]\nyear = \"2020\"\n\n[[annotations]]\npath = \"src/foo.rs\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"MIT\"\n\n[annotations.licencify]\nyear = \"2024\"\n",
+        ),
+    );
+    let disagreed = settings.run(&["sync", "--yes"]);
+    assert_eq!(code(&disagreed), 1, "{}", text(&disagreed.stdout));
+    assert!(
+        text(&disagreed.stderr).contains("licencify"),
+        "{}",
+        text(&disagreed.stderr)
+    );
+    assert!(!settings.root.join("REUSE.toml").exists());
+
+    let offered = Project::git();
+    write(&offered.root, "src/foo.rs", "fn foo() {}\n");
+    write(&offered.root, "src/bar.rs", "fn bar() {}\n");
+    write(
+        &offered.root,
+        "licencify.toml",
+        &versioned_config(
+            "[[annotations]]\npath = \"src/bar.rs\"\nSPDX-FileCopyrightText = \"2026 Ada Lovelace\"\nSPDX-License-Identifier = \"MIT\"\n",
+        ),
+    );
+    let annotated = offered.run(&[
+        "annotate",
+        "src/foo.rs",
+        "--style",
+        "header",
+        "--licence",
+        "MIT",
+        "--author",
+        "Ada Lovelace",
+        "--year",
+        "2026",
+        "--yes",
+    ]);
+    assert_eq!(code(&annotated), 0, "{}", text(&annotated.stderr));
+    let header = fs::read_to_string(offered.root.join("src/foo.rs")).unwrap();
+    assert!(header.contains("SPDX-License-Identifier: MIT"), "{header}");
+    let reuse = fs::read_to_string(offered.root.join("REUSE.toml")).unwrap();
+    assert!(reuse.contains("src/bar.rs"), "{reuse}");
+    let check = offered.run(&["check"]);
+    assert_eq!(code(&check), 0, "{}", text(&check.stdout));
+}
