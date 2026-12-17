@@ -63,7 +63,8 @@ impl Project {
             .env_remove("PRJ_ROOT")
             .env_remove("PRJ_CONFIG_HOME")
             .env_remove("GIT_DIR")
-            .env_remove("GIT_WORK_TREE");
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("LICENCIFY_NO_INPUT");
         for (key, value) in env {
             command.env(key, value);
         }
@@ -539,6 +540,56 @@ additional-licences = [\"BSD-3-Clause\"]
         text(&rejected.stderr).contains("update_readme"),
         "{}",
         text(&rejected.stderr)
+    );
+}
+
+#[test]
+fn migrate_without_confirmation_does_not_write() {
+    let project = Project::new();
+    let legacy = "[default]\nlicence = \"MIT\"\nauthor = \"Ada\"\n";
+    project.write("licencify.toml", legacy);
+
+    let piped = project.run(".", &["config", "migrate"]);
+    assert_eq!(piped.status.code(), Some(2), "{}", text(&piped.stderr));
+    assert!(
+        text(&piped.stderr).contains("--yes"),
+        "{}",
+        text(&piped.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("licencify.toml")).unwrap(),
+        legacy
+    );
+
+    let flagged = project.run(".", &["--no-input", "config", "migrate"]);
+    assert_eq!(flagged.status.code(), Some(2), "{}", text(&flagged.stderr));
+    assert_eq!(
+        fs::read_to_string(project.root.join("licencify.toml")).unwrap(),
+        legacy
+    );
+
+    let from_env = project.run_with(".", &["config", "migrate"], &[("LICENCIFY_NO_INPUT", "1")]);
+    assert_eq!(
+        from_env.status.code(),
+        Some(2),
+        "{}",
+        text(&from_env.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("licencify.toml")).unwrap(),
+        legacy
+    );
+
+    let preview = project.run(".", &["--no-input", "config", "migrate", "--dry-run"]);
+    assert!(preview.status.success(), "{}", text(&preview.stderr));
+    assert!(
+        text(&preview.stdout).contains("Would migrate"),
+        "{}",
+        text(&preview.stdout)
+    );
+    assert_eq!(
+        fs::read_to_string(project.root.join("licencify.toml")).unwrap(),
+        legacy
     );
 }
 
