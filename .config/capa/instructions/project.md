@@ -17,6 +17,7 @@ Read the relevant rule before acting:
 - Recording AI-assisted work: `.config/capa/rules/ai-logs.md`.
 - Reviewing on behalf of a human: `.config/capa/rules/ai-reviews.md`.
 - Using mise or hk, or running project checks: `.config/capa/rules/tooling.md`.
+- Adding app or library config resolution: `.config/capa/rules/config-directory.md`.
 
 ### Dependencies
 

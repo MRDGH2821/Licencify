@@ -6,6 +6,7 @@ Inspect source files, dependency manifests, and configuration to learn the proje
 
 Use `copier update` to apply template updates, then review the resulting changes.
 
-### Recommendations
+### Configuration directory
 
-When implementing a tool, CLI, or library that reads its own configuration, consider the `.config/` recommendation in `README.md`. Verify its fit against maintained source and configuration before following it.
+When implementing a tool, CLI, or library that reads its own configuration, follow
+`.config/capa/rules/config-directory.md`.

@@ -1,12 +1,14 @@
 ---
-_commit: v0.36.0
+_commit: v0.37.2
 _src_path: gh:MRDGH2821/copier-mr-mise
-ci: github
-project_name: Licencify
-use_ai: true
-use_docs: true
-use_orca: true
-use_python: false
-use_rust: true
-use_taste_skill: false
-use_typst: false
+q000_ci: github
+q000_project_name: Licencify
+q000_project_slug: licencify
+q001_use_docs: true
+q001_use_typst: false
+q005_use_python: false
+q005_use_rust: true
+q007_build_cli: true
+q010_use_ai: true
+q010_use_orca: true
+q010_use_taste_skill: false

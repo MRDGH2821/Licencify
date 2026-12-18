@@ -20,7 +20,7 @@ instructions.
 
 ### Docs site (Zensical)
 
-When `.config/mise/conf.d/zensical-docs.toml` is present (`use_docs` in Copier),
+When `.config/mise/conf.d/zensical-docs.toml` is present (`q001_use_docs` in Copier),
 preview with `mise run docs` and build with
 `mise exec pypi:zensical -- zensical build --clean --strict`. Docs source lives
 under `docs/src/`; other trees under `docs/` are not part of the site.

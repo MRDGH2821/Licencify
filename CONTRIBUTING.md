@@ -136,3 +136,15 @@ Include the following information:
 Review the final diff and keep unrelated changes out of the request.
 Respond to review feedback and fix failed CI checks.
 The configured GitHub, GitLab, or Forgejo pipeline runs mise checks and MegaLinter.
+
+## Releasing
+
+Version bumps land through a release PR. The version bump commit and the
+version tag must target the **same commit**. You may push the `v*` tag before
+the release PR merges (early tag). If you tag early, prefer a **merge commit**
+so `main` keeps that commit; after a squash or rebase merge, **retarget** the
+tag to the commit that landed on `main`.
+
+**Rust CLI Release** runs only when a `v*` tag is pushed. It builds and
+publishes forge release assets from that tagged commit. It does not create the
+bump or the tag, and it does not push commits to protected `main`.

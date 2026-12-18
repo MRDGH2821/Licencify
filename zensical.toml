@@ -36,6 +36,8 @@ nav = [
     { "Decisions" = "explanation/decisions.md" }
   ] }
 ]
+repo_name = "MRDGH2821/Licencify"
+repo_url = "https://github.com/MRDGH2821/Licencify"
 site_name = "Licencify"
 site_url = "https://mrdgh2821.github.io/Licencify"
 
