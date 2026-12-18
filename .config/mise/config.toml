@@ -35,16 +35,16 @@ run = ["bun install"]
 [tools]
 "aqua:google/keep-sorted" = "0.11.1"
 "aqua:owenlamont/ryl" = "0.30.1"
-betterleaks = "1.10.1"
+betterleaks = "2.0.3"
 bun = "1.4.5"
 cocogitto = "7.0.0"
 cspell = "10.7.0"
 editorconfig-checker = "4.0.2"
 git-cliff = "2.14.2"
 "github:MRDGH2821/Sort-Markdown-Tables" = "0.6.0"
-hk = { version = "2.17.0", workflow = "release.yml" }
+hk = { version = "2.18.0", workflow = "release.yml" }
 ls-lint = "2.3.2"
-pkl = "0.33.1"
+pkl = "0.33.2"
 "pypi:lorenzwalthert/gitignore-tidy" = "latest"
 "pypi:toml-sort" = "0.26.0"
 python = "3.15.3"

@@ -2,4 +2,4 @@
 docs = "zensical serve"
 
 [tools]
-"pypi:zensical" = "0.1.6"
+"pypi:zensical" = "0.1.7"
