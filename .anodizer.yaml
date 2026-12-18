@@ -1,15 +1,18 @@
 ---
+# yaml-language-server: $schema=https://tj-smith47.github.io/anodizer/schema.json
+# Lean forge-release config: binaries + archives only. git-cliff owns CHANGELOG.md.
+
 changelog:
   skip: true
 defaults:
   archives:
-    - format_overrides:
-        - formats:
-            - zip
-          os: windows
-      formats:
-        - tar.gz
-      name_template: "licencify-{{ Version }}-{{ Os }}-{{ Arch }}"
+    format_overrides:
+      - formats:
+          - zip
+        os: windows
+    formats:
+      - tar.gz
+    name_template: "licencify-{{ Version }}-{{ Os }}-{{ Arch }}"
   crates:
     tag_template: "v{{ Version }}"
   cross: auto
@@ -21,13 +24,8 @@ defaults:
     - x86_64-pc-windows-msvc
     - aarch64-pc-windows-msvc
 dist: ./dist
-
 project_name: licencify
-
 release:
   on_failure: hold
   provider: github
-
-# yaml-language-server: $schema=https://tj-smith47.github.io/anodizer/schema.json
-# Lean forge-release config: binaries + archives only. git-cliff owns CHANGELOG.md.
 version: 2
